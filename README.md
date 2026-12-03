@@ -1,0 +1,47 @@
+# werewolf-be
+
+Backend cho game Ma Sói online (8–20 người, voice/video). Java 21, Spring Boot 4, PostgreSQL, Redis, STOMP WebSocket, LiveKit.
+
+Tài liệu kiến trúc, hợp đồng API, luật chơi: [docs/](docs/README.md).
+
+## Yêu cầu
+- JDK 21
+- Docker (cho Postgres/Redis/LiveKit local và test tích hợp)
+- Không cần cài Maven: dùng `./mvnw` (Windows: `mvnw.cmd`)
+
+## Chạy local
+
+```bash
+cp .env.example .env          # chỉnh nếu cần
+docker compose up -d          # postgres, redis, livekit (xem infra/README.md)
+./mvnw spring-boot:run
+```
+
+Kiểm tra: `curl http://localhost:8080/actuator/health` → `{"status":"UP"}`.
+
+Không muốn dùng docker compose: `./mvnw spring-boot:test-run` dựng Postgres + Redis bằng Testcontainers (cần Docker đang chạy).
+
+Biến môi trường: xem [.env.example](.env.example). Spring không tự đọc file `.env`; IDE (IntelliJ EnvFile) hoặc `set -a; source .env; set +a` trước khi chạy.
+
+## Test
+
+```bash
+./mvnw verify
+```
+
+- Test đơn vị/slice chạy không cần Docker.
+- Test tích hợp (`*IntegrationTest`) dùng Testcontainers, tự bỏ qua nếu máy không có Docker; CI luôn chạy.
+
+## Cấu trúc
+
+```
+src/main/java/com/werewolf
+├── auth   user   room   game   rtc     # package theo feature (docs/ARCHITECTURE.md §2)
+└── common/config                          # Security, WebSocket, AppProperties
+src/main/resources
+├── application.yml
+└── db/migration                           # Flyway V{n}__mo_ta.sql
+```
+
+## Quy ước
+Conventional Commits, branch `feat/...`, hợp đồng API sửa ở `docs/api` trước khi code. Chi tiết: [docs/TEAM.md](docs/TEAM.md).
