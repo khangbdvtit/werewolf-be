@@ -17,6 +17,7 @@
 | Subscribe | `/user/queue/events` | Sự kiện riêng cho user này (vai trò, kết quả soi, chat sói...). |
 | Subscribe | `/user/queue/errors` | Lỗi khi xử lý action do user gửi. |
 | Send | `/app/rooms/{code}/actions` | Mọi hành động trong ván. |
+| Send | `/app/rooms/{code}/chat` | Chat chữ `{ text, channel?: "ROOM" \| "SPECTATOR" }` (≤ 200 ký tự, mặc định `ROOM`). Quyền chat: GAME_RULES §4.1. ✅ kênh `ROOM` ở LOBBY |
 | Send | `/app/rooms/{code}/sync` | Xin snapshot đầy đủ (sau reconnect / hổng `seq`). |
 
 > Thông tin bí mật **không bao giờ** đi qua `/topic`. Nhóm sói nhận tin của nhau qua `/user/queue/events` của từng con sói (server fan-out).
@@ -58,7 +59,7 @@ Có thể đổi lựa chọn nhiều lần trước khi hết giờ; lựa ch�
 { "code": "ACTION_NOT_ALLOWED", "message": "Not your turn", "actionType": "VOTE" }
 ```
 
-Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEAD`, `PLAYER_SILENCED`, `NOT_HOST`, `NOT_NARRATOR`, `CARD_TAKEN`, `ALREADY_PICKED`.
+Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEAD`, `PLAYER_SILENCED`, `CHAT_NOT_ALLOWED`, `NOT_HOST`, `NOT_NARRATOR`, `CARD_TAKEN`, `ALREADY_PICKED`.
 
 ## Sự kiện công khai — `/topic/rooms/{code}`
 
@@ -73,7 +74,8 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | `NIGHT_RESULT` | `{ day, deaths: [{playerId, role?}], silencedId: string \| null }` | Sáng ra; `deaths` rỗng nếu không ai chết. `role` có nếu `revealRoleOnDeath`. `silencedId`: người bị Pháp sư câm suốt ban ngày này (FE hiện biểu tượng câm) |
 | `VOTE_PROGRESS` | `{ votedCount, aliveCount }` (`aliveCount` = số người được bầu: còn sống và không bị câm) | Mỗi khi có người bỏ phiếu (không lộ ai bầu ai) |
 | `VOTE_RESULT` | `{ day, tally: [{targetId, votes, voterIds}], eliminated: {playerId, role?} | null }` | Hết giờ bỏ phiếu. Phiếu công khai sau khi chốt |
-| `NARRATOR_MESSAGE` | `{ text, key, params }` | Lời dẫn bằng chữ của hệ thống, ở mọi chế độ quản trò. `key` + `params` để FE tự dịch/định dạng (vd. `key: "NIGHT_FALLS"`, `params: {day: 2}`); `text` là bản tiếng Việt sẵn dùng |
+| `CHAT_MESSAGE` | `{ id, fromId, text }` | Tin chat chung (không lưu lịch sử). ✅ |
+| `NARRATOR_MESSAGE` | `{ id, text, key, params }` | Lời dẫn bằng chữ của hệ thống, ở mọi chế độ quản trò. `key` + `params` để FE tự dịch/định dạng (vd. `key: "NIGHT_FALLS"`, `params: {day: 2}`); `text` là bản tiếng Việt sẵn dùng. FE hiện kiểu gõ từng ký tự trong dòng dưới danh sách thẻ; tin mới đến khi tin cũ chưa gõ xong thì hiện hết tin cũ ngay rồi gõ tin mới |
 | `ROLE_PICK_STARTED` | `{ cardCount, endsAt }` | Chế độ `PICK`: hiện hàng thẻ úp |
 | `CARD_PICKED` | `{ index, playerId, auto: boolean }` | Chế độ `PICK`: thẻ `index` đã có người lấy (không lộ vai). `auto = true` khi hệ thống chia lúc hết giờ. Người lấy nhận `ROLE_ASSIGNED` riêng. Thứ tự sự kiện theo `seq` là thứ tự server chấp nhận |
 | `GAME_ENDED` | `{ winner: "VILLAGERS" | "WEREWOLVES", roles: [{playerId, role, alive}] }` | Kết thúc ván, lộ toàn bộ vai |
@@ -89,6 +91,7 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | `SEER_RESULT` | `{ targetId, isWerewolf }` | Tiên tri, đầu buổi sáng: có phải phe Sói không |
 | `NARRATOR_VIEW` | `{ roles: [{playerId, role, alive}], nightChoices: [{playerId, role, targetId}] }` | Chỉ quản trò là người: khi bắt đầu ván và mỗi khi có lựa chọn ban đêm thay đổi |
 | `ACTION_ACK` | `{ actionType, targetId }` | Người vừa gửi action hợp lệ |
+| `SPECTATOR_CHAT` | `{ id, fromId, text }` | Kênh chat khán giả trong ván: gửi riêng tới người chết, khán giả, quản trò là người ⏳ |
 | `ROOM_SNAPSHOT` | xem dưới | Trả lời `sync` |
 
 ```ts
