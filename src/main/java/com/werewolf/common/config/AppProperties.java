@@ -11,6 +11,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
 		@NotBlank String feBaseUrl,
+		@NotBlank String defaultAvatarUrl,
 		List<String> corsOrigins,
 		Jwt jwt,
 		Google google,

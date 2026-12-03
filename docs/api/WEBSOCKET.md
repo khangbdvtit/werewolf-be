@@ -17,6 +17,7 @@
 | Subscribe | `/user/queue/events` | Sự kiện riêng cho user này (vai trò, kết quả soi, chat sói...). |
 | Subscribe | `/user/queue/errors` | Lỗi khi xử lý action do user gửi. |
 | Send | `/app/rooms/{code}/actions` | Mọi hành động trong ván. |
+| Send | `/app/rooms/{code}/chat` | Chat chữ `{ text, channel?: "ROOM" \| "SPECTATOR" }` (≤ 200 ký tự, mặc định `ROOM`). Quyền chat: GAME_RULES §4.1. ✅ kênh `ROOM` ở LOBBY |
 | Send | `/app/rooms/{code}/sync` | Xin snapshot đầy đủ (sau reconnect / hổng `seq`). |
 
 > Thông tin bí mật **không bao giờ** đi qua `/topic`. Nhóm sói nhận tin của nhau qua `/user/queue/events` của từng con sói (server fan-out).
@@ -41,7 +42,11 @@ Gửi tới `/app/rooms/{code}/actions`:
 
 ```ts
 type Action =
-  | { type: "NIGHT_TARGET"; targetId: string | null }   // Sói/Tiên tri/Bác sĩ chọn mục tiêu; null = bỏ
+  | { type: "NIGHT_TARGET"; targetId: string | null }   // Sói/Tiên tri/Bảo vệ/Pháp sư câm lặng chọn mục tiêu; null = bỏ
+  | { type: "PICK_CARD"; index: number }               // Trong ROLE_PICK: lấy thẻ úp số index (0-based)
+  | { type: "CURSE"; enabled: boolean }               // Sói nguyền: nguyền mục tiêu của bầy thay vì giết
+  | { type: "WITCH_ACTION"; heal: boolean; poisonTargetId: string | null }  // Phù thủy, trong NIGHT_WITCH
+  | { type: "HUNTER_SHOT"; targetId: string | null }    // Thợ săn, trong HUNTER_SHOT
   | { type: "VOTE"; targetId: string | null }           // Bỏ phiếu ban ngày; null = bỏ phiếu trắng
   | { type: "WOLF_CHAT"; text: string }                 // Chat text giữa sói ban đêm, ≤ 200 ký tự
   | { type: "SKIP_DISCUSSION" }                         // Host (khi quản trò AUTO) hoặc quản trò: kết thúc thảo luận sớm
@@ -54,7 +59,7 @@ Có thể đổi lựa chọn nhiều lần trước khi hết giờ; lựa ch�
 { "code": "ACTION_NOT_ALLOWED", "message": "Not your turn", "actionType": "VOTE" }
 ```
 
-Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEAD`, `NOT_HOST`, `NOT_NARRATOR`.
+Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEAD`, `PLAYER_SILENCED`, `CHAT_NOT_ALLOWED`, `NOT_HOST`, `NOT_NARRATOR`, `CARD_TAKEN`, `ALREADY_PICKED`.
 
 ## Sự kiện công khai — `/topic/rooms/{code}`
 
@@ -64,25 +69,29 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | `PLAYER_LEFT` | `{ playerId, newHostId: string \| null }` | Rời/bị kick |
 | `PLAYER_CONNECTION` | `{ playerId, connected }` | Mất/có lại kết nối WS |
 | `SETTINGS_UPDATED` | `{ settings: RoomSettings }` | Host đổi cài đặt, hoặc quản trò được chọn rời phòng (về `AUTO`) |
-| `GAME_STARTED` | `{ gameId, narrator: { mode: "AUTO" \| "PLAYER", playerId: string \| null }, players: [{id, displayName, seat}], roleCounts: {WEREWOLF: 2, SEER: 1, DOCTOR: 1, VILLAGER: 4} }` | Bắt đầu ván. `RANDOM` đã được bốc thành `PLAYER`. `players` không gồm quản trò |
+| `GAME_STARTED` | `{ gameId, narrator: { mode: "AUTO" \| "PLAYER", playerId: string \| null }, players: [{id, displayName, seat}], roleCounts: {WEREWOLF: 2, SEER: 1, BODYGUARD: 1, WITCH: 1, VILLAGER: 3} }` | Bắt đầu ván. `RANDOM` đã được bốc thành `PLAYER`. `players` không gồm quản trò |
 | `PHASE_CHANGED` | `{ phase, day, endsAt }` | Mỗi lần đổi pha (xem GAME_RULES.md) |
-| `NIGHT_RESULT` | `{ day, deaths: [{playerId, role?}] }` | Sáng ra; `deaths` rỗng nếu không ai chết. `role` có nếu `revealRoleOnDeath` |
-| `VOTE_PROGRESS` | `{ votedCount, aliveCount }` | Mỗi khi có người bỏ phiếu (không lộ ai bầu ai) |
+| `NIGHT_RESULT` | `{ day, deaths: [{playerId, role?}], silencedId: string \| null }` | Sáng ra; `deaths` rỗng nếu không ai chết. `role` có nếu `revealRoleOnDeath`. `silencedId`: người bị Pháp sư câm suốt ban ngày này (FE hiện biểu tượng câm) |
+| `VOTE_PROGRESS` | `{ votedCount, aliveCount }` (`aliveCount` = số người được bầu: còn sống và không bị câm) | Mỗi khi có người bỏ phiếu (không lộ ai bầu ai) |
 | `VOTE_RESULT` | `{ day, tally: [{targetId, votes, voterIds}], eliminated: {playerId, role?} | null }` | Hết giờ bỏ phiếu. Phiếu công khai sau khi chốt |
-| `NARRATOR_MESSAGE` | `{ text, key, params }` | Lời dẫn bằng chữ của hệ thống, ở mọi chế độ quản trò. `key` + `params` để FE tự dịch/định dạng (vd. `key: "NIGHT_FALLS"`, `params: {day: 2}`); `text` là bản tiếng Việt sẵn dùng |
+| `CHAT_MESSAGE` | `{ id, fromId, text }` | Tin chat chung (không lưu lịch sử). ✅ |
+| `NARRATOR_MESSAGE` | `{ id, text, key, params }` | Lời dẫn bằng chữ của hệ thống, ở mọi chế độ quản trò. `key` + `params` để FE tự dịch/định dạng (vd. `key: "NIGHT_FALLS"`, `params: {day: 2}`); `text` là bản tiếng Việt sẵn dùng. FE hiện kiểu gõ từng ký tự trong dòng dưới danh sách thẻ; tin mới đến khi tin cũ chưa gõ xong thì hiện hết tin cũ ngay rồi gõ tin mới |
+| `ROLE_PICK_STARTED` | `{ cardCount, endsAt }` | Chế độ `PICK`: hiện hàng thẻ úp |
+| `CARD_PICKED` | `{ index, playerId, auto: boolean }` | Chế độ `PICK`: thẻ `index` đã có người lấy (không lộ vai). `auto = true` khi hệ thống chia lúc hết giờ. Người lấy nhận `ROLE_ASSIGNED` riêng. Thứ tự sự kiện theo `seq` là thứ tự server chấp nhận |
 | `GAME_ENDED` | `{ winner: "VILLAGERS" | "WEREWOLVES", roles: [{playerId, role, alive}] }` | Kết thúc ván, lộ toàn bộ vai |
 
 ## Sự kiện riêng — `/user/queue/events`
 
 | type | payload | Gửi cho |
 |---|---|---|
-| `ROLE_ASSIGNED` | `{ role, teammates?: string[] }` | Mỗi người; sói nhận thêm danh sách đồng bọn |
-| `NIGHT_ACTION_REQUIRED` | `{ role, candidates: string[], endsAt, constraints? }` | Người có hành động đêm. Bác sĩ: `constraints.cannotProtect` |
+| `ROLE_ASSIGNED` | `{ role, teammates?: string[] }` | Lúc nhận thẻ: chỉ có `role`. Đầu `ROLE_REVEAL`: gửi lại cho mọi người, phe Sói có `teammates`. Người bị nguyền nhận lại khi đổi vai (GAME_RULES §2.2) |
+| `NIGHT_ACTION_REQUIRED` | `{ role, candidates: string[], endsAt, constraints? }` | Người có hành động đêm. Bảo vệ: `constraints.cannotProtect`. Pháp sư: `constraints.cannotSilence`. Phù thủy (bước `NIGHT_WITCH`): `constraints.bittenId` (mục tiêu của bầy Sói, kể cả khi đã được Bảo vệ; `null` nếu bầy không chọn được ai), `constraints.potions` |
 | `WOLF_TARGETS` | `{ choices: [{wolfId, targetId}] }` | Các sói, mỗi khi một sói đổi mục tiêu |
 | `WOLF_CHAT` | `{ fromId, text }` | Các sói |
-| `SEER_RESULT` | `{ targetId, isWerewolf }` | Tiên tri, đầu buổi sáng |
+| `SEER_RESULT` | `{ targetId, isWerewolf }` | Tiên tri, đầu buổi sáng: có phải phe Sói không |
 | `NARRATOR_VIEW` | `{ roles: [{playerId, role, alive}], nightChoices: [{playerId, role, targetId}] }` | Chỉ quản trò là người: khi bắt đầu ván và mỗi khi có lựa chọn ban đêm thay đổi |
 | `ACTION_ACK` | `{ actionType, targetId }` | Người vừa gửi action hợp lệ |
+| `SPECTATOR_CHAT` | `{ id, fromId, text }` | Kênh chat khán giả trong ván: gửi riêng tới người chết, khán giả, quản trò là người ⏳ |
 | `ROOM_SNAPSHOT` | xem dưới | Trả lời `sync` |
 
 ```ts
@@ -94,7 +103,7 @@ type RoomSnapshot = {
     phase: Phase; day: number; endsAt: string | null;
     players: { id: string; seat: number; alive: boolean; revealedRole?: Role }[];
     narrator: { mode: "AUTO" | "PLAYER"; playerId: string | null };
-    me: { role: Role | null; alive: boolean; isNarrator: boolean; isSpectator: boolean; teammates?: string[]; currentChoice?: string | null; seerHistory?: {targetId: string; isWerewolf: boolean}[] };
+    me: { role: Role | null; alive: boolean; isNarrator: boolean; isSpectator: boolean; teammates?: string[]; currentChoice?: string | null; seerHistory?: {targetId: string; isWerewolf: boolean}[]; silenced?: boolean; cards?: {index: number; taken: boolean; mine: boolean}[] };
     votes?: { votedCount: number; aliveCount: number };
   };
 };
@@ -105,6 +114,6 @@ type RoomSnapshot = {
 ## Kiểu enum
 
 ```ts
-type Role  = "WEREWOLF" | "SEER" | "DOCTOR" | "VILLAGER";
-type Phase = "ROLE_REVEAL" | "NIGHT" | "DAY_ANNOUNCE" | "DAY_DISCUSSION" | "DAY_VOTE" | "VOTE_RESULT" | "ENDED";
+type Role  = "WEREWOLF" | "CURSED_WOLF" | "SEER" | "BODYGUARD" | "WITCH" | "HUNTER" | "SILENCER" | "VILLAGER";
+type Phase = "ROLE_PICK" | "ROLE_REVEAL" | "NIGHT" | "NIGHT_WITCH" | "HUNTER_SHOT" | "DAY_ANNOUNCE" | "DAY_DISCUSSION" | "DAY_VOTE" | "VOTE_RESULT" | "ENDED";
 ```

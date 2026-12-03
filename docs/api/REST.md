@@ -12,6 +12,7 @@ Cột **Có** trong mục lục: ✅ đã hiện thực ở BE, ⏳ chưa.
 | `POST /auth/google`, `POST /auth/guest`, `POST /auth/refresh`, `POST /auth/logout` | ✅ |
 | `GET /me`, `GET /me/room` | ✅ |
 | `PATCH /me` | ⏳ |
+| (sprint 2) tên phòng bắt buộc, mật khẩu, `roleCounts`, khán giả, ảnh mặc định, chat LOBBY | ✅ |
 | `POST /rooms`, `GET /rooms/lookup`, `GET /rooms/{code}`, `POST /rooms/{code}/join`, `POST /rooms/{code}/leave`, `PATCH /rooms/{code}/settings` | ✅ |
 | `POST /rooms/{code}/kick`, `POST /rooms/{code}/start`, `POST /rooms/{code}/rtc-token` | ⏳ |
 
@@ -38,10 +39,12 @@ Theo RFC 9457 (`application/problem+json`, Spring `ProblemDetail`), luôn có `c
 | `INVALID_REFRESH_TOKEN` | 401 | Refresh token sai/đã dùng/hết hạn |
 | `FORBIDDEN` | 403 | Không có quyền (vd. không phải host, không phải thành viên) |
 | `ROOM_NOT_FOUND` | 404 | Mã/link không khớp phòng nào đang mở |
-| `ROOM_FULL` | 409 | Đã đủ `maxPlayers` thành viên |
+| `WRONG_PASSWORD` | 403 | Phòng có mật khẩu mà thiếu hoặc sai |
+| `ROOM_FULL` | 409 | Đã đủ `maxPlayers` thành viên (hoặc đủ 20 khán giả khi đang chơi) |
 | `GAME_IN_PROGRESS` | 409 | Phòng đang chơi, không vào/đổi cài đặt được |
 | `NOT_ENOUGH_PLAYERS` | 409 | Bắt đầu khi < 8 người chơi |
-| `RATE_LIMITED` | 429 | Quá nhiều request (chưa bật) |
+| `ROLE_COUNT_MISMATCH` | 409 | Bắt đầu khi tổng số thẻ vai ≠ số người chơi |
+| `RATE_LIMITED` | 429 | Quá nhiều request (hiện dùng cho: sai mật khẩu phòng 5 lần) |
 
 ## Kiểu dữ liệu dùng chung
 
@@ -49,7 +52,7 @@ Theo RFC 9457 (`application/problem+json`, Spring `ProblemDetail`), luôn có `c
 type User = {
   id: string;            // UUID
   displayName: string;   // 2–24 ký tự (đã trim)
-  avatarUrl: string | null;  // Google: ảnh Google; guest: null → FE tự vẽ avatar từ id/tên
+  avatarUrl: string;     // Google: ảnh Google; khách (hoặc Google không có ảnh): ảnh mặc định APP_DEFAULT_AVATAR_URL (mặc định "/avatars/default.png", file do FE phục vụ)
   kind: "GOOGLE" | "GUEST";
 };
 
@@ -67,33 +70,40 @@ type RoomSummary = {
   status: "LOBBY" | "IN_GAME";
   playerCount: number;   // số thành viên hiện tại
   maxPlayers: number;
+  hasPassword: boolean;  // FE hỏi mật khẩu trước khi gọi join
   inviteUrl: string;     // https://<fe>/r/K7Q2MX — FE hiển thị nút copy link + copy mã
 };
 
 type Member = {
   id: string;
   displayName: string;
-  avatarUrl: string | null;
+  avatarUrl: string;
   isHost: boolean;
+  isSpectator: boolean;  // vào khi ván đang chạy (GAME_RULES §4.2)
   connected: boolean;    // đang có kết nối WebSocket
 };
 
 type RoomDetail = RoomSummary & {
-  players: Member[];     // theo thứ tự vào phòng (cả quản trò nếu là người)
+  players: Member[];     // theo thứ tự vào phòng (cả quản trò nếu là người và khán giả)
   settings: RoomSettings;
 };
 
 type RoomSettings = {
   maxPlayers: number;            // số thành viên tối đa, 8–20, mặc định 12 (tính cả quản trò là người)
-  nightSeconds: number;          // mặc định 60, 30–180
-  discussionSeconds: number;     // mặc định 120, 30–600
-  voteSeconds: number;           // mặc định 45, 15–120
+  nightSeconds: number;          // mặc định 45, 30–180
+  discussionSeconds: number;     // mặc định 180, 30–600
+  voteSeconds: number;           // mặc định 60, 15–120
   revealRoleOnDeath: boolean;    // mặc định true
+  roleCounts: Partial<Record<Role, number>>;  // số thẻ từng vai (GAME_RULES §2). Gửi cả object khi sửa; vai không có = 0.
+                                 // mặc định { WEREWOLF: 2, SEER: 1, BODYGUARD: 1, WITCH: 1, VILLAGER: 3 }
+  roleDealing: "AUTO" | "PICK";         // mặc định AUTO: hệ thống chia; PICK: người chơi tự lật thẻ (GAME_RULES §2.1)
   narrator: {
     mode: "AUTO" | "RANDOM" | "PLAYER";   // mặc định AUTO (hệ thống)
     playerId: string | null;             // bắt buộc khi mode = PLAYER, phải là thành viên
   };
 };
+
+type Role = "WEREWOLF" | "CURSED_WOLF" | "SEER" | "BODYGUARD" | "WITCH" | "HUNTER" | "SILENCER" | "VILLAGER";
 ```
 
 ## Auth
@@ -127,7 +137,7 @@ Mỗi user ở **tối đa một phòng**. Vào/tạo phòng mới khi đang ở
 Phòng không có thành viên bị đóng ngay; phòng `LOBBY` không hoạt động 2 giờ tự hết hạn.
 
 ### `POST /rooms`
-Body `{ "name"?: string (≤ 40, mặc định "Phòng của <tên>"), "settings"?: Partial<RoomSettings> }` → `201 RoomDetail`. Người tạo là host và là thành viên đầu tiên.
+Body `{ "name": string (bắt buộc, 1–40 ký tự sau trim), "password"?: string (4–32 ký tự, không gửi = phòng mở), "settings"?: Partial<RoomSettings> }` → `201 RoomDetail`. Mật khẩu chỉ lưu dạng hash (BCrypt), không bao giờ trả về. Người tạo là host và là thành viên đầu tiên.
 
 ### `GET /rooms/lookup?q=<chuỗi người dùng nhập>` — public
 Một endpoint cho ô tìm kiếm. BE chấp nhận:
@@ -140,20 +150,20 @@ Một endpoint cho ô tìm kiếm. BE chấp nhận:
 → `200 RoomSummary` (xem trước khi vào). Thành viên gọi kèm token → `200 RoomDetail`. `{code}` được chuẩn hoá như trên.
 
 ### `POST /rooms/{code}/join`
-→ `200 RoomDetail`. Idempotent. Phát `PLAYER_JOINED`. Lỗi: `ROOM_FULL`, `GAME_IN_PROGRESS`, `ROOM_NOT_FOUND`.
-Trong ván: người đã rời ván được vào lại làm khán giả đã chết; người khác → `409 GAME_IN_PROGRESS`.
+Body (tuỳ chọn) `{ "password"?: string }` → `200 RoomDetail`. Idempotent: đã là thành viên thì không cần mật khẩu. Sai mật khẩu 5 lần trong 30 giây → `429 RATE_LIMITED` trong 30 giây (theo từng user + phòng). Link mời không bao giờ chứa mật khẩu. Phát `PLAYER_JOINED`. Lỗi: `WRONG_PASSWORD`, `ROOM_FULL`, `ROOM_NOT_FOUND`.
+Phòng đang chơi: người vào thành khán giả (`isSpectator = true`, GAME_RULES §4.2).
 
 ### `POST /rooms/{code}/leave` → `204`
 Phát `PLAYER_LEFT`. Host rời → host chuyển cho người vào sớm nhất còn lại. Người đang được chọn làm quản trò rời → quản trò về `AUTO` (phát `SETTINGS_UPDATED`). Phòng trống bị đóng.
 
 ### `PATCH /rooms/{code}/settings` (host, chỉ khi `LOBBY`)
-Body `Partial<RoomSettings>` (với `narrator` phải gửi cả object) → `200 RoomDetail`. Phát `SETTINGS_UPDATED`. `maxPlayers` không được nhỏ hơn số thành viên hiện tại.
+Body `Partial<RoomSettings>` (với `narrator` phải gửi cả object) → `200 RoomDetail`. Phát `SETTINGS_UPDATED`. `maxPlayers` không được nhỏ hơn số thành viên hiện tại. `roleCounts` sai giới hạn (§2) → `400 VALIDATION_FAILED`.
 
 ### `POST /rooms/{code}/kick` ⏳ (host, chỉ khi `LOBBY`)
 Body `{ "userId": "..." }` → `204`.
 
 ### `POST /rooms/{code}/start` ⏳ (host)
-→ `202`. Kết quả đến qua WebSocket (`GAME_STARTED`). Lỗi: `NOT_ENOUGH_PLAYERS` (< 8 người chơi, không tính quản trò là người), `GAME_IN_PROGRESS`.
+→ `202`. Kết quả đến qua WebSocket (`GAME_STARTED`). Lỗi: `NOT_ENOUGH_PLAYERS` (< 8 người chơi, không tính quản trò là người), `ROLE_COUNT_MISMATCH`, `GAME_IN_PROGRESS`.
 > Bắt đầu ván qua REST để có mã lỗi đồng bộ; mọi hành động *trong* ván đi qua STOMP.
 
 ## RTC ⏳
@@ -171,7 +181,8 @@ Chỉ audio (không video). `wolfRoom` chỉ có khi người gọi là Sói cò
 
 ## Ngoài MVP
 - `POST /rooms/{code}/invites` — mời qua email (MVP chỉ copy link/mã).
-- `GET /me/games` — lịch sử ván.
+- `GET /me/games` — lịch sử ván (Kam: để sau).
+- Đổi mật khẩu/tên phòng sau khi tạo.
 
 ## Hệ thống
 `GET /actuator/health` — public.

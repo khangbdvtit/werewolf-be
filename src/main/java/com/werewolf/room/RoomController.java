@@ -1,6 +1,7 @@
 package com.werewolf.room;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -19,7 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class RoomController {
 
-	record CreateRoomRequest(@Size(max = 40) String name, @Valid RoomSettings.Patch settings) {}
+	record CreateRoomRequest(@NotBlank @Size(max = 40) String name, @Size(min = 4, max = 32) String password,
+			@Valid RoomSettings.Patch settings) {}
+
+	record JoinRequest(String password) {}
 
 	private final RoomService rooms;
 
@@ -29,8 +33,8 @@ class RoomController {
 
 	@PostMapping("/api/v1/rooms")
 	@ResponseStatus(HttpStatus.CREATED)
-	RoomViews.RoomDetail create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody(required = false) CreateRoomRequest req) {
-		return req == null ? rooms.create(id(jwt), null, null) : rooms.create(id(jwt), req.name(), req.settings());
+	RoomViews.RoomDetail create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateRoomRequest req) {
+		return rooms.create(id(jwt), req.name(), req.password(), req.settings());
 	}
 
 	@GetMapping("/api/v1/rooms/lookup")
@@ -44,8 +48,9 @@ class RoomController {
 	}
 
 	@PostMapping("/api/v1/rooms/{code}/join")
-	RoomViews.RoomDetail join(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
-		return rooms.join(code, id(jwt));
+	RoomViews.RoomDetail join(@PathVariable String code, @AuthenticationPrincipal Jwt jwt,
+			@RequestBody(required = false) JoinRequest req) {
+		return rooms.join(code, id(jwt), req == null ? null : req.password());
 	}
 
 	@PostMapping("/api/v1/rooms/{code}/leave")

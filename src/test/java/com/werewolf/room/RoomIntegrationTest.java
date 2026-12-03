@@ -12,12 +12,13 @@ class RoomIntegrationTest extends IntegrationTest {
 	@Test
 	void createLookupAndView() {
 		var host = guest("Host A");
-		var room = body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), "{}"), 201);
+		var room = body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), "{\"name\":\"Bàn test\"}"), 201);
 		String code = read(room, "$.code");
 		assertThat(code).matches("[0-9A-HJKMNP-TV-Z]{6}");
-		assertThat(read(room, "$.name").toString()).isEqualTo("Phòng của Host A");
+		assertThat(read(room, "$.name").toString()).isEqualTo("Bàn test");
 		assertThat(read(room, "$.inviteUrl").toString()).isEqualTo("http://localhost:5173/r/" + code);
 		assertThat(read(room, "$.settings.narrator.mode").toString()).isEqualTo("AUTO");
+		assertThat(read(room, "$.settings.roleDealing").toString()).isEqualTo("AUTO");
 		assertThat((Boolean) read(room, "$.players[0].isHost")).isTrue();
 
 		// ô tìm kiếm: mã viết thường hoặc link đều ra phòng, không cần đăng nhập
@@ -57,7 +58,7 @@ class RoomIntegrationTest extends IntegrationTest {
 	void hostLeavingTransfersHostAndResetsNarrator() {
 		var host = guest("Host C");
 		var other = guest("Other C");
-		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), null), 201), "$.code");
+		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), "{\"name\":\"Bàn test\"}"), 201), "$.code");
 		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", other.accessToken(), null), 200);
 
 		// host chọn chính mình làm quản trò, rồi rời phòng
@@ -79,7 +80,7 @@ class RoomIntegrationTest extends IntegrationTest {
 	void settingsRulesAndHostOnly() {
 		var host = guest("Host D");
 		var other = guest("Other D");
-		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), null), 201), "$.code");
+		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), "{\"name\":\"Bàn test\"}"), 201), "$.code");
 		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", other.accessToken(), null), 200);
 
 		var forbidden = body(call(HttpMethod.PATCH, "/api/v1/rooms/" + code + "/settings", other.accessToken(),
@@ -95,19 +96,20 @@ class RoomIntegrationTest extends IntegrationTest {
 				"{\"narrator\":{\"mode\":\"PLAYER\",\"playerId\":\"00000000-0000-0000-0000-000000000000\"}}"), 400);
 
 		var ok = body(call(HttpMethod.PATCH, "/api/v1/rooms/" + code + "/settings", host.accessToken(),
-				"{\"voteSeconds\":30,\"narrator\":{\"mode\":\"RANDOM\",\"playerId\":\"" + other.userId() + "\"}}"), 200);
+				"{\"voteSeconds\":30,\"roleDealing\":\"PICK\",\"narrator\":{\"mode\":\"RANDOM\",\"playerId\":\"" + other.userId() + "\"}}"), 200);
 		assertThat(read(ok, "$.settings.voteSeconds").toString()).isEqualTo("30");
 		assertThat(read(ok, "$.settings.narrator.mode").toString()).isEqualTo("RANDOM");
 		assertThat((Object) read(ok, "$.settings.narrator.playerId")).isNull();
-		assertThat(read(ok, "$.settings.nightSeconds").toString()).isEqualTo("60");
+		assertThat(read(ok, "$.settings.nightSeconds").toString()).isEqualTo("45");
+		assertThat(read(ok, "$.settings.roleDealing").toString()).isEqualTo("PICK");
 	}
 
 	@Test
 	void joiningAnotherRoomLeavesThePreviousLobby() {
 		var a = guest("Hopper");
-		String first = read(body(call(HttpMethod.POST, "/api/v1/rooms", a.accessToken(), null), 201), "$.code");
+		String first = read(body(call(HttpMethod.POST, "/api/v1/rooms", a.accessToken(), "{\"name\":\"Bàn test\"}"), 201), "$.code");
 		var b = guest("Owner");
-		String second = read(body(call(HttpMethod.POST, "/api/v1/rooms", b.accessToken(), null), 201), "$.code");
+		String second = read(body(call(HttpMethod.POST, "/api/v1/rooms", b.accessToken(), "{\"name\":\"Bàn test\"}"), 201), "$.code");
 
 		body(call(HttpMethod.POST, "/api/v1/rooms/" + second + "/join", a.accessToken(), null), 200);
 		body(call(HttpMethod.GET, "/api/v1/rooms/" + first, null, null), 404); // phòng cũ trống nên đã đóng

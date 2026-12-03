@@ -52,6 +52,20 @@ class RoomStore {
 		if (code.equals(redis.opsForValue().get(userKey(userId)))) redis.delete(userKey(userId));
 	}
 
+	long passwordFailures(String code, UUID userId) {
+		var n = redis.opsForValue().get(failKey(code, userId));
+		return n == null ? 0 : Long.parseLong(n);
+	}
+
+	void recordPasswordFailure(String code, UUID userId) {
+		var key = failKey(code, userId);
+		if (Long.valueOf(1).equals(redis.opsForValue().increment(key))) redis.expire(key, Duration.ofSeconds(30));
+	}
+
+	private static String failKey(String code, UUID userId) {
+		return "pwfail:" + code + ":" + userId;
+	}
+
 	private static String roomKey(String code) {
 		return "room:" + code;
 	}

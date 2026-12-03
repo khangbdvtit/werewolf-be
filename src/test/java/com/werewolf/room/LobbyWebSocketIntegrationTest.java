@@ -37,7 +37,7 @@ class LobbyWebSocketIntegrationTest extends IntegrationTest {
 	@SuppressWarnings("unchecked")
 	void memberReceivesLobbyEventsAndSnapshot() throws Exception {
 		var host = guest("WS Host");
-		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), null), 201), "$.code");
+		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), "{\"name\":\"Bàn test\"}"), 201), "$.code");
 
 		var session = connect(host.accessToken());
 		var topic = subscribe(session, "/topic/rooms/" + code);
@@ -63,12 +63,22 @@ class LobbyWebSocketIntegrationTest extends IntegrationTest {
 		var left = next(topic);
 		assertThat(left.get("type")).isEqualTo("PLAYER_LEFT");
 		assertThat(((Map<String, Object>) left.get("payload")).get("playerId")).isEqualTo(guest.userId());
+
+		var errors = subscribe(session, "/user/queue/errors");
+		session.send("/app/rooms/" + code + "/chat", Map.of("text", "  chào cả làng  "));
+		var chat = next(topic);
+		assertThat(chat.get("type")).isEqualTo("CHAT_MESSAGE");
+		assertThat(((Map<String, Object>) chat.get("payload")).get("text")).isEqualTo("chào cả làng");
+		assertThat(((Map<String, Object>) chat.get("payload")).get("fromId")).isEqualTo(host.userId());
+
+		session.send("/app/rooms/" + code + "/chat", Map.of("text", "x".repeat(201)));
+		assertThat(next(errors).get("code")).isEqualTo("VALIDATION_FAILED");
 	}
 
 	@Test
 	void nonMemberCannotSubscribeToRoomTopic() throws Exception {
 		var host = guest("Private Host");
-		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), null), 201), "$.code");
+		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), "{\"name\":\"Bàn test\"}"), 201), "$.code");
 		var outsider = guest("Outsider");
 
 		var errors = new LinkedBlockingQueue<String>();

@@ -17,11 +17,14 @@ class Room {
 
 	enum Status { LOBBY, IN_GAME }
 
-	record Member(UUID userId, String displayName, String avatarUrl, Instant joinedAt) {}
+	/** {@code spectator}: vào khi ván đang chạy (GAME_RULES §4.2), không tính vào maxPlayers. */
+	record Member(UUID userId, String displayName, String avatarUrl, Instant joinedAt, boolean spectator) {}
 
 	private String code;
 	private String name;
 	private UUID hostId;
+	/** BCrypt; null = phòng mở. Không bao giờ trả ra API. */
+	private String passwordHash;
 	private Status status = Status.LOBBY;
 	private RoomSettings settings = RoomSettings.DEFAULTS;
 	/** Theo thứ tự vào phòng: người đầu danh sách nhận host khi host rời. */
@@ -35,6 +38,14 @@ class Room {
 
 	Optional<Member> member(UUID userId) {
 		return members.stream().filter(m -> m.userId().equals(userId)).findFirst();
+	}
+
+	long playerCount() {
+		return members.stream().filter(m -> !m.spectator()).count();
+	}
+
+	long spectatorCount() {
+		return members.size() - playerCount();
 	}
 
 	long nextSeq() {

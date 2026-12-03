@@ -21,6 +21,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
 /**
@@ -31,6 +33,10 @@ import org.springframework.stereotype.Service;
 public class RoomService {
 
 	private static final int MAX_CREATE_ATTEMPTS = 10;
+	private static final int MAX_SPECTATORS = 20;
+	private static final int MAX_PASSWORD_FAILURES = 5;
+	private static final int CHAT_MAX = 200;
+	private static final BCryptPasswordEncoder BCRYPT = new BCryptPasswordEncoder();
 
 	// shortcut: lock trong JVM, chỉ đúng với 1 instance BE; cần lock phân tán khi scale ngang (ADR-0003)
 	private final Map<String, ReentrantLock> locks = new ConcurrentHashMap<>();
@@ -49,16 +55,17 @@ public class RoomService {
 		this.feBaseUrl = props.feBaseUrl().replaceAll("/+$", "");
 	}
 
-	RoomDetail create(UUID userId, String name, RoomSettings.Patch patch) {
+	RoomDetail create(UUID userId, String name, String password, RoomSettings.Patch patch) {
 		var user = users.get(userId);
 		leaveCurrentLobby(userId, null);
 
 		var settings = RoomSettings.DEFAULTS.apply(patch);
 		var room = new Room();
-		room.setName(name == null || name.isBlank() ? "Phòng của " + user.displayName() : name.strip());
+		room.setName(name.strip());
 		room.setHostId(userId);
+		if (password != null) room.setPasswordHash(BCRYPT.encode(password));
 		room.setCreatedAt(Instant.now());
-		room.getMembers().add(new Room.Member(userId, user.displayName(), user.avatarUrl(), Instant.now()));
+		room.getMembers().add(new Room.Member(userId, user.displayName(), user.avatarUrl(), Instant.now(), false));
 		room.setSettings(validate(settings, room));
 
 		for (int i = 0; i < MAX_CREATE_ATTEMPTS; i++) {
@@ -87,20 +94,22 @@ public class RoomService {
 		return store.roomOf(userId).flatMap(store::find).filter(r -> r.isMember(userId)).map(this::detail);
 	}
 
-	RoomDetail join(String rawCode, UUID userId) {
+	RoomDetail join(String rawCode, UUID userId, String password) {
 		var code = code(rawCode);
 		var user = users.get(userId);
+		var preview = load(code);
+		if (preview.isMember(userId)) return detail(preview);
+		checkPassword(preview, userId, password); // trước khi rời phòng cũ: sai mật khẩu thì không mất chỗ cũ
 		leaveCurrentLobby(userId, code);
 		return locked(code, () -> {
 			var room = load(code);
 			if (room.isMember(userId)) return detail(room);
-			if (room.getStatus() != Room.Status.LOBBY) {
-				throw ApiException.conflict("GAME_IN_PROGRESS", "Room " + code + " is playing");
-			}
-			if (room.getMembers().size() >= room.getSettings().maxPlayers()) {
+			boolean spectator = room.getStatus() != Room.Status.LOBBY;
+			if (spectator ? room.spectatorCount() >= MAX_SPECTATORS
+					: room.playerCount() >= room.getSettings().maxPlayers()) {
 				throw ApiException.conflict("ROOM_FULL", "Room " + code + " is full");
 			}
-			var member = new Room.Member(userId, user.displayName(), user.avatarUrl(), Instant.now());
+			var member = new Room.Member(userId, user.displayName(), user.avatarUrl(), Instant.now(), spectator);
 			room.getMembers().add(member);
 			var seq = room.nextSeq();
 			store.save(room);
@@ -158,6 +167,25 @@ public class RoomService {
 		});
 	}
 
+	/** Chat chữ (GAME_RULES §4.1). shortcut: chỉ mở ở LOBBY, luật chat trong ván làm cùng game engine. */
+	void chat(String rawCode, UUID userId, String rawText) {
+		var text = rawText == null ? "" : rawText.strip();
+		if (text.isEmpty() || text.length() > CHAT_MAX) {
+			throw ApiException.badRequest("Chat text must be 1-" + CHAT_MAX + " characters");
+		}
+		var code = code(rawCode);
+		locked(code, () -> {
+			var room = load(code);
+			if (!room.isMember(userId) || room.getStatus() != Room.Status.LOBBY) {
+				throw ApiException.forbidden("CHAT_NOT_ALLOWED", "You cannot chat now");
+			}
+			var seq = room.nextSeq();
+			store.save(room);
+			events.toRoom(code, seq, "CHAT_MESSAGE", new RoomViews.ChatMessage(UUID.randomUUID(), userId, text));
+			return null;
+		});
+	}
+
 	/** Trả lời {@code /app/rooms/{code}/sync}. */
 	RoomSnapshot snapshot(String rawCode, UUID userId) {
 		var room = load(code(rawCode));
@@ -193,8 +221,19 @@ public class RoomService {
 	}
 
 	private RoomSettings validate(RoomSettings s, Room room) {
-		if (s.maxPlayers() < room.getMembers().size()) {
+		if (s.maxPlayers() < room.playerCount()) {
 			throw ApiException.badRequest("maxPlayers is below the current member count");
+		}
+		for (var e : s.roleCounts().entrySet()) {
+			var role = e.getKey();
+			if (e.getValue() < role.min || e.getValue() > role.max) {
+				throw ApiException.badRequest("roleCounts." + role + " must be between " + role.min + " and "
+						+ (role.max == Integer.MAX_VALUE ? "any" : role.max));
+			}
+		}
+		if (s.totalCards() > s.maxPlayers()) throw ApiException.badRequest("roleCounts total exceeds maxPlayers");
+		if (2 * s.wolfCards() >= s.totalCards()) {
+			throw ApiException.badRequest("Wolves must be fewer than half of all role cards");
 		}
 		var n = s.narrator();
 		if (n.mode() == NarratorMode.PLAYER) {
@@ -205,6 +244,18 @@ public class RoomService {
 			return s.withNarrator(new Narrator(n.mode(), null));
 		}
 		return s;
+	}
+
+	/** 5 lần sai trong 30s → khoá người đó với phòng này 30s (đếm trong Redis). */
+	private void checkPassword(Room room, UUID userId, String password) {
+		if (room.getPasswordHash() == null) return;
+		if (store.passwordFailures(room.getCode(), userId) >= MAX_PASSWORD_FAILURES) {
+			throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many wrong passwords, wait 30 seconds");
+		}
+		if (password == null || !BCRYPT.matches(password, room.getPasswordHash())) {
+			store.recordPasswordFailure(room.getCode(), userId);
+			throw ApiException.forbidden("WRONG_PASSWORD", "Wrong room password");
+		}
 	}
 
 	private Room load(String code) {
@@ -226,19 +277,19 @@ public class RoomService {
 	}
 
 	private RoomSummary summary(Room r) {
-		return new RoomSummary(r.getCode(), r.getName(), r.getHostId(), r.getStatus(), r.getMembers().size(),
-				r.getSettings().maxPlayers(), inviteUrl(r));
+		return new RoomSummary(r.getCode(), r.getName(), r.getHostId(), r.getStatus(), (int) r.playerCount(),
+				r.getSettings().maxPlayers(), r.getPasswordHash() != null, inviteUrl(r));
 	}
 
 	private RoomDetail detail(Room r) {
 		var players = r.getMembers().stream().map(m -> memberView(r, m)).toList();
-		return new RoomDetail(r.getCode(), r.getName(), r.getHostId(), r.getStatus(), players.size(),
-				r.getSettings().maxPlayers(), inviteUrl(r), players, r.getSettings());
+		return new RoomDetail(r.getCode(), r.getName(), r.getHostId(), r.getStatus(), (int) r.playerCount(),
+				r.getSettings().maxPlayers(), r.getPasswordHash() != null, inviteUrl(r), players, r.getSettings());
 	}
 
 	private MemberView memberView(Room r, Room.Member m) {
 		return new MemberView(m.userId(), m.displayName(), m.avatarUrl(), m.userId().equals(r.getHostId()),
-				presence.isConnected(m.userId()));
+				m.spectator(), presence.isConnected(m.userId()));
 	}
 
 	private String inviteUrl(Room r) {
