@@ -1,5 +1,6 @@
 package com.werewolf.user;
 
+import com.werewolf.common.config.AppProperties;
 import com.werewolf.common.error.ApiException;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -13,14 +14,20 @@ public class UserService {
 	public static final int NAME_MAX = 24;
 
 	private final UserRepository users;
+	private final String defaultAvatarUrl;
 
-	UserService(UserRepository users) {
+	UserService(UserRepository users, AppProperties props) {
 		this.users = users;
+		this.defaultAvatarUrl = props.defaultAvatarUrl();
+	}
+
+	private UserDto dto(User u) {
+		return UserDto.from(u, defaultAvatarUrl);
 	}
 
 	@Transactional
 	public UserDto createGuest(String displayName) {
-		return UserDto.from(users.save(new User(User.Kind.GUEST, cleanName(displayName))));
+		return dto(users.save(new User(User.Kind.GUEST, cleanName(displayName))));
 	}
 
 	/** Tạo hoặc cập nhật user Google theo {@code sub}; tên/ảnh lấy từ Google mỗi lần đăng nhập. */
@@ -33,12 +40,12 @@ public class UserService {
 		});
 		user.setEmail(email);
 		user.setAvatarUrl(avatarUrl);
-		return UserDto.from(users.save(user));
+		return dto(users.save(user));
 	}
 
 	@Transactional(readOnly = true)
 	public UserDto get(UUID id) {
-		return users.findById(id).map(UserDto::from)
+		return users.findById(id).map(this::dto)
 				.orElseThrow(() -> ApiException.unauthorized("UNAUTHENTICATED", "User no longer exists"));
 	}
 

@@ -39,6 +39,8 @@ management:
 
 app:
   fe-base-url: ${APP_FE_BASE_URL:http://localhost:5173}
+  # ảnh cho khách / tài khoản Google không có ảnh; đường dẫn tương đối do FE phục vụ
+  default-avatar-url: ${APP_DEFAULT_AVATAR_URL:/avatars/default.png}
   cors-origins: ${APP_CORS_ORIGINS:http://localhost:5173}
   jwt:
     secret: ${JWT_SECRET:dev-only-secret-change-me-at-least-32-bytes-long!!}

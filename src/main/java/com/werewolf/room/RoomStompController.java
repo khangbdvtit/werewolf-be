@@ -30,6 +30,13 @@ class RoomStompController {
 		events.toUser(userId, snapshot.room().code(), "ROOM_SNAPSHOT", snapshot);
 	}
 
+	record ChatRequest(String text) {}
+
+	@MessageMapping("/rooms/{code}/chat")
+	void chat(@DestinationVariable String code, ChatRequest req, Principal principal) {
+		rooms.chat(code, UUID.fromString(principal.getName()), req == null ? null : req.text());
+	}
+
 	@MessageExceptionHandler(ApiException.class)
 	@SendToUser(destinations = "/queue/errors", broadcast = false)
 	Map<String, String> onError(ApiException ex) {

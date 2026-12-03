@@ -31,7 +31,11 @@ public class ApiException extends RuntimeException {
 	}
 
 	public static ApiException forbidden(String detail) {
-		return new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", detail);
+		return forbidden("FORBIDDEN", detail);
+	}
+
+	public static ApiException forbidden(String code, String detail) {
+		return new ApiException(HttpStatus.FORBIDDEN, code, detail);
 	}
 
 	public static ApiException unauthorized(String code, String detail) {
