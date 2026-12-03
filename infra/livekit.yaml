@@ -1,0 +1,18 @@
+# LiveKit cho DEV. Không dùng file này cho production (xem infra/README.md §TURN & production).
+port: 7880
+log_level: info
+
+rtc:
+  tcp_port: 7881
+  udp_port: 7882          # một cổng UDP mux, tiện cho Docker Desktop
+  use_external_ip: false
+  node_ip: 127.0.0.1      # trình duyệt và Docker cùng máy
+
+# Khoá dev: phải khớp LIVEKIT_API_KEY / LIVEKIT_API_SECRET của BE (.env.example). Secret >= 32 ký tự.
+keys:
+  devkey: devsecret-change-me-at-least-32-chars
+
+room:
+  auto_create: true       # token chỉ do BE cấp nên chỉ người có token mới tạo/vào được room
+  empty_timeout: 300
+  max_participants: 25    # 20 người chơi + dư

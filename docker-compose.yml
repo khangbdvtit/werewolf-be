@@ -1,0 +1,47 @@
+# Môi trường dev: hạ tầng cho werewolf-be. BE chạy ngoài compose (./mvnw spring-boot:run).
+# Chi tiết cổng, LiveKit, TURN: infra/README.md
+name: werewolf
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: werewolf
+      POSTGRES_USER: werewolf
+      POSTGRES_PASSWORD: werewolf
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U werewolf -d werewolf"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes:
+      - ./infra/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "7880:7880"         # HTTP API + WebSocket signaling
+      - "7881:7881"         # WebRTC qua TCP (dự phòng khi UDP bị chặn)
+      - "7882:7882/udp"     # WebRTC qua UDP (một cổng, mux)
+
+volumes:
+  pgdata:
+  redisdata:
