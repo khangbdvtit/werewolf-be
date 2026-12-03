@@ -26,10 +26,10 @@
 |---|---|---|
 | Sói (`WEREWOLF`) | Sói | Ban đêm cùng chọn 1 người để giết. Biết đồng bọn, nói với nhau ban đêm. |
 | Sói nguyền (`CURSED_WOLF`) | Sói | Thức và chọn mục tiêu cùng bầy Sói. **Một lần mỗi ván**, thay vì giết, có thể *nguyền* mục tiêu của bầy: người đó không chết mà âm thầm thành Sói (`WEREWOLF`) từ đêm sau, biết đồng bọn, đổi sang phe Sói. Nếu mục tiêu được Bảo vệ hoặc Phù thủy cứu thì lời nguyền không có tác dụng và **không bị tính là đã dùng**. Tiên tri soi Sói nguyền hoặc người đã bị nguyền → "là Sói". |
-| Tiên tri (`SEER`) | Dân | Mỗi đêm soi 1 người: biết **chính xác vai** của người đó. Người bị nguyền hiện là Sói. |
-| Thám tử (`DETECTIVE`) | Dân | Mỗi đêm điều tra 1 người: chỉ biết người đó thuộc **phe tốt** (Dân) hay **phe xấu** (Sói), không biết vai cụ thể. Sói nguyền và người đã bị nguyền đều là **phe xấu**; người bị nguyền tính theo phe tại thời điểm soi (đã bị nguyền từ đêm trước = xấu). |
+| Tiên tri (`SEER`) | Dân | Mỗi đêm soi 1 người: biết **chính xác vai** của người đó. Người bị nguyền (kể cả trong chính đêm đó) hiện là `WEREWOLF`. |
+| Thám tử (`DETECTIVE`) | Dân | Mỗi đêm điều tra 1 người: chỉ biết người đó thuộc **phe tốt** (Dân) hay **phe xấu** (Sói), không biết vai cụ thể. Sói nguyền và người đã bị nguyền đều là **phe xấu**; người bị nguyền trong **chính đêm đó** cũng ra phe xấu (kết quả soi tính sau bước nguyền, §3.1). |
 | Bảo vệ (`BODYGUARD`) | Dân | Mỗi đêm bảo vệ 1 người (có thể là mình) khỏi bị Sói giết. Không bảo vệ cùng một người 2 đêm liên tiếp. Không chặn được bình độc của Phù thủy. |
-| Phù thủy (`WITCH`) | Dân | Có **1 bình cứu** và **1 bình độc** cho cả ván. Mỗi đêm, sau khi bầy Sói chốt, được biết ai bị cắn và có thể: dùng bình cứu cho người đó, và/hoặc dùng bình độc giết 1 người bất kỳ. Dùng được cả hai trong cùng một đêm. **Được tự cứu mình.** |
+| Phù thủy (`WITCH`) | Dân | Có **1 bình cứu** và **1 bình độc** cho cả ván. Mỗi đêm, sau khi bầy Sói chốt, được biết ai bị cắn và có thể: dùng bình cứu cho người đó, và/hoặc dùng bình độc giết 1 người bất kỳ. Dùng được cả hai trong cùng một đêm. **Được tự cứu mình.** Phù thủy luôn thấy mục tiêu của bầy Sói, kể cả khi người đó đã được Bảo vệ (không biết việc bảo vệ); dùng bình cứu là **mất bình**, dù người đó vốn đã an toàn. |
 | Thợ săn (`HUNTER`) | Dân | Khi chết (bị cắn, bị treo, hoặc trúng độc), được **bắn 1 người** còn sống, người đó chết ngay. Không chọn trong thời gian cho phép = không bắn. Bị nguyền thành Sói thì mất khả năng này. |
 | Dân (`VILLAGER`) | Dân | Không có. |
 
@@ -80,6 +80,11 @@ Quy tắc của `PICK` (server quyết định, client chỉ gửi ý định):
 - Người đã lấy thẻ mà bấm lại → `ALREADY_PICKED`. `index` ngoài khoảng → `INVALID_TARGET`.
 - Tất cả đã lấy thẻ → kết thúc `ROLE_PICK` sớm. Người mất kết nối được chia tự động khi hết giờ.
 - Người vào lại sau khi rời (khán giả) không lấy thẻ.
+- Rời phòng trong `ROLE_PICK`: người đó vẫn được tính trong bộ thẻ (chưa lấy thì hệ thống chia khi hết giờ), rồi bị coi là `LEFT` (đã chết) ngay khi vào `ROLE_REVEAL`, lộ vai theo `revealRoleOnDeath`. Thắng thua xét ở cuối pha như mọi khi.
+
+### 2.2 Khi nào nhận thông tin vai
+
+Ở cả hai chế độ, `ROLE_ASSIGNED` gửi lúc nhận thẻ (chế độ `PICK`: ngay khi lấy thẻ) **chỉ có vai**, không có đồng bọn. Khi vào `ROLE_REVEAL`, mọi người chơi nhận lại `ROLE_ASSIGNED` đầy đủ; phe Sói có thêm `teammates`. Như vậy trong `ROLE_PICK` không ai suy ra được thẻ còn lại.
 
 ## 3. State machine
 

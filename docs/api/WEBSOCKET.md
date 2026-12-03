@@ -82,8 +82,8 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 
 | type | payload | Gửi cho |
 |---|---|---|
-| `ROLE_ASSIGNED` | `{ role, teammates?: string[] }` | Mỗi người; sói nhận thêm danh sách đồng bọn |
-| `NIGHT_ACTION_REQUIRED` | `{ role, candidates: string[], endsAt, constraints? }` | Người có hành động đêm. Bảo vệ: `constraints.cannotProtect`. Phù thủy (bước `NIGHT_WITCH`): `constraints.bittenId`, `constraints.potions` |
+| `ROLE_ASSIGNED` | `{ role, teammates?: string[] }` | Lúc nhận thẻ: chỉ có `role`. Đầu `ROLE_REVEAL`: gửi lại cho mọi người, phe Sói có `teammates`. Người bị nguyền nhận lại khi đổi vai (GAME_RULES §2.2) |
+| `NIGHT_ACTION_REQUIRED` | `{ role, candidates: string[], endsAt, constraints? }` | Người có hành động đêm. Bảo vệ: `constraints.cannotProtect`. Phù thủy (bước `NIGHT_WITCH`): `constraints.bittenId` (mục tiêu của bầy Sói, kể cả khi đã được Bảo vệ; `null` nếu bầy không chọn được ai), `constraints.potions` |
 | `WOLF_TARGETS` | `{ choices: [{wolfId, targetId}] }` | Các sói, mỗi khi một sói đổi mục tiêu |
 | `WOLF_CHAT` | `{ fromId, text }` | Các sói |
 | `SEER_RESULT` | `{ targetId, role }` | Tiên tri, đầu buổi sáng: vai chính xác |
