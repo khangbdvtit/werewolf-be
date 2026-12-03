@@ -13,7 +13,11 @@ public record RoomSettings(
 		int discussionSeconds,
 		int voteSeconds,
 		boolean revealRoleOnDeath,
+		RoleDealing roleDealing,
 		Narrator narrator) {
+
+	/** AUTO: hệ thống chia thẻ; PICK: người chơi tự lật thẻ úp (GAME_RULES §2.1). */
+	public enum RoleDealing { AUTO, PICK }
 
 	public enum NarratorMode { AUTO, RANDOM, PLAYER }
 
@@ -21,7 +25,7 @@ public record RoomSettings(
 		static final Narrator AUTO = new Narrator(NarratorMode.AUTO, null);
 	}
 
-	static final RoomSettings DEFAULTS = new RoomSettings(12, 60, 120, 45, true, Narrator.AUTO);
+	static final RoomSettings DEFAULTS = new RoomSettings(12, 60, 120, 45, true, RoleDealing.AUTO, Narrator.AUTO);
 
 	/** Thay đổi một phần (POST /rooms, PATCH settings); null = giữ nguyên. */
 	record Patch(
@@ -30,6 +34,7 @@ public record RoomSettings(
 			@Min(30) @Max(600) Integer discussionSeconds,
 			@Min(15) @Max(120) Integer voteSeconds,
 			Boolean revealRoleOnDeath,
+			RoleDealing roleDealing,
 			@Valid Narrator narrator) {}
 
 	RoomSettings apply(Patch p) {
@@ -40,10 +45,11 @@ public record RoomSettings(
 				p.discussionSeconds() != null ? p.discussionSeconds() : discussionSeconds,
 				p.voteSeconds() != null ? p.voteSeconds() : voteSeconds,
 				p.revealRoleOnDeath() != null ? p.revealRoleOnDeath() : revealRoleOnDeath,
+				p.roleDealing() != null ? p.roleDealing() : roleDealing,
 				p.narrator() != null ? p.narrator() : narrator);
 	}
 
 	RoomSettings withNarrator(Narrator n) {
-		return new RoomSettings(maxPlayers, nightSeconds, discussionSeconds, voteSeconds, revealRoleOnDeath, n);
+		return new RoomSettings(maxPlayers, nightSeconds, discussionSeconds, voteSeconds, revealRoleOnDeath, roleDealing, n);
 	}
 }
