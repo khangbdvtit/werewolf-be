@@ -27,7 +27,7 @@
 | Sói (`WEREWOLF`) | Sói | Ban đêm cùng chọn 1 người để giết. Biết đồng bọn, nói với nhau ban đêm. |
 | Sói nguyền (`CURSED_WOLF`) | Sói | Thức và chọn mục tiêu cùng bầy Sói. **Một lần mỗi ván**, thay vì giết, có thể *nguyền* mục tiêu của bầy: người đó không chết mà âm thầm thành Sói (`WEREWOLF`) từ đêm sau, biết đồng bọn, đổi sang phe Sói. Nếu mục tiêu được Bảo vệ hoặc Phù thủy cứu thì lời nguyền không có tác dụng và **không bị tính là đã dùng**. Tiên tri soi Sói nguyền hoặc người đã bị nguyền → "là Sói". |
 | Tiên tri (`SEER`) | Dân | Mỗi đêm soi 1 người: biết người đó **có phải phe Sói hay không** (không biết vai cụ thể). Sói nguyền và người bị nguyền (kể cả trong chính đêm đó) đều ra **là Sói**. |
-| Pháp sư câm lặng (`SILENCER`) | Dân | Mỗi đêm chọn 1 người (không phải mình) để **câm**: suốt ban ngày hôm sau (từ `DAY_ANNOUNCE` tới hết `VOTE_RESULT`) người đó bị server tắt mic, không nói được, nhưng **vẫn được bỏ phiếu**. Cả phòng thấy ai bị câm trong `NIGHT_RESULT`. Không câm cùng một người 2 đêm liên tiếp (chỉ so với mục tiêu của **đêm ngay trước**; đêm trước bỏ lượt thì không có giới hạn nào). Không ảnh hưởng kênh Sói ban đêm. Pháp sư chết trong đêm thì lời câm đêm đó vẫn có hiệu lực. |
+| Pháp sư câm lặng (`SILENCER`) | Dân | Mỗi đêm chọn 1 người (không phải mình) để **câm**: suốt ban ngày hôm sau (từ `DAY_ANNOUNCE` tới hết `VOTE_RESULT`) người đó bị server tắt mic, không nói được, và **không được bỏ phiếu** (Kam chốt 03/12). Cả phòng thấy ai bị câm trong `NIGHT_RESULT`. Không câm cùng một người 2 đêm liên tiếp (chỉ so với mục tiêu của **đêm ngay trước**; đêm trước bỏ lượt thì không có giới hạn nào). Không ảnh hưởng kênh Sói ban đêm. Pháp sư chết trong đêm thì lời câm đêm đó vẫn có hiệu lực. |
 | Bảo vệ (`BODYGUARD`) | Dân | Mỗi đêm bảo vệ 1 người (có thể là mình) khỏi bị Sói giết. Không bảo vệ cùng một người 2 đêm liên tiếp (chỉ so với đêm ngay trước, giống Pháp sư). Không chặn được bình độc của Phù thủy. |
 | Phù thủy (`WITCH`) | Dân | Có **1 bình cứu** và **1 bình độc** cho cả ván. Mỗi đêm, sau khi bầy Sói chốt, được biết ai bị cắn và có thể: dùng bình cứu cho người đó, và/hoặc dùng bình độc giết 1 người bất kỳ. Dùng được cả hai trong cùng một đêm. **Được tự cứu mình.** Phù thủy luôn thấy mục tiêu của bầy Sói, kể cả khi người đó đã được Bảo vệ (không biết việc bảo vệ); dùng bình cứu là **mất bình**, dù người đó vốn đã an toàn. |
 | Thợ săn (`HUNTER`) | Dân | Khi chết (bị cắn, bị treo, hoặc trúng độc), được **bắn 1 người** còn sống, người đó chết ngay. Không chọn trong thời gian cho phép = không bắn. Bị nguyền thành Sói thì mất khả năng này. |
@@ -102,7 +102,7 @@ Quy tắc của `PICK` (server quyết định, client chỉ gửi ý định):
    │                         │      DAY_DISCUSSION (discussionSeconds; host có thể kết thúc sớm)
    │                         │           │
    │                         │           ▼
-   │                         │      DAY_VOTE (voteSeconds, hoặc sớm khi mọi người sống đã bầu)
+   │                         │      DAY_VOTE (voteSeconds, hoặc sớm khi mọi người được bầu đã bầu)
    │                         │           │ đếm phiếu
    │                         │           ▼
    │                         └────── VOTE_RESULT (8s) ── thắng? ──▶ ENDED
@@ -132,7 +132,7 @@ Không chọn trước khi hết giờ = bỏ lượt.
 `HUNTER_SHOT` cũng chạy sau `VOTE_RESULT` nếu người bị treo là Thợ săn. Người bị Thợ săn bắn chết luôn, không ai cứu được. Kiểm tra thắng thua sau `HUNTER_SHOT`.
 
 ### 3.2 Bỏ phiếu ban ngày
-- Chỉ người sống bầu. Được bầu trắng (`targetId: null`).
+- Chỉ người sống và không bị câm được bầu. Được bầu trắng (`targetId: null`). Người bị câm vẫn có thể bị bầu loại.
 - Người nhiều phiếu nhất bị loại. **Hoà hoặc phiếu trắng nhiều nhất → không ai bị loại.**
 - Phiếu ẩn trong lúc bầu (chỉ có `VOTE_PROGRESS`), công khai trong `VOTE_RESULT`.
 

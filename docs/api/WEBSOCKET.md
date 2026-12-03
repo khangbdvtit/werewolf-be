@@ -58,7 +58,7 @@ Có thể đổi lựa chọn nhiều lần trước khi hết giờ; lựa ch�
 { "code": "ACTION_NOT_ALLOWED", "message": "Not your turn", "actionType": "VOTE" }
 ```
 
-Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEAD`, `NOT_HOST`, `NOT_NARRATOR`, `CARD_TAKEN`, `ALREADY_PICKED`.
+Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEAD`, `PLAYER_SILENCED`, `NOT_HOST`, `NOT_NARRATOR`, `CARD_TAKEN`, `ALREADY_PICKED`.
 
 ## Sự kiện công khai — `/topic/rooms/{code}`
 
@@ -71,7 +71,7 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | `GAME_STARTED` | `{ gameId, narrator: { mode: "AUTO" \| "PLAYER", playerId: string \| null }, players: [{id, displayName, seat}], roleCounts: {WEREWOLF: 2, SEER: 1, BODYGUARD: 1, WITCH: 1, VILLAGER: 3} }` | Bắt đầu ván. `RANDOM` đã được bốc thành `PLAYER`. `players` không gồm quản trò |
 | `PHASE_CHANGED` | `{ phase, day, endsAt }` | Mỗi lần đổi pha (xem GAME_RULES.md) |
 | `NIGHT_RESULT` | `{ day, deaths: [{playerId, role?}], silencedId: string \| null }` | Sáng ra; `deaths` rỗng nếu không ai chết. `role` có nếu `revealRoleOnDeath`. `silencedId`: người bị Pháp sư câm suốt ban ngày này (FE hiện biểu tượng câm) |
-| `VOTE_PROGRESS` | `{ votedCount, aliveCount }` | Mỗi khi có người bỏ phiếu (không lộ ai bầu ai) |
+| `VOTE_PROGRESS` | `{ votedCount, aliveCount }` (`aliveCount` = số người được bầu: còn sống và không bị câm) | Mỗi khi có người bỏ phiếu (không lộ ai bầu ai) |
 | `VOTE_RESULT` | `{ day, tally: [{targetId, votes, voterIds}], eliminated: {playerId, role?} | null }` | Hết giờ bỏ phiếu. Phiếu công khai sau khi chốt |
 | `NARRATOR_MESSAGE` | `{ text, key, params }` | Lời dẫn bằng chữ của hệ thống, ở mọi chế độ quản trò. `key` + `params` để FE tự dịch/định dạng (vd. `key: "NIGHT_FALLS"`, `params: {day: 2}`); `text` là bản tiếng Việt sẵn dùng |
 | `ROLE_PICK_STARTED` | `{ cardCount, endsAt }` | Chế độ `PICK`: hiện hàng thẻ úp |
