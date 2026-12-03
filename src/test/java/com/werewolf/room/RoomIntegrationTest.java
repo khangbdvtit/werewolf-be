@@ -18,7 +18,7 @@ class RoomIntegrationTest extends IntegrationTest {
 		assertThat(read(room, "$.name").toString()).isEqualTo("Bàn test");
 		assertThat(read(room, "$.inviteUrl").toString()).isEqualTo("http://localhost:5173/r/" + code);
 		assertThat(read(room, "$.settings.narrator.mode").toString()).isEqualTo("AUTO");
-		assertThat(read(room, "$.settings.roleDealing").toString()).isEqualTo("AUTO");
+		assertThat(read(room, "$.settings.roleDealing").toString()).isEqualTo("PICK");
 		assertThat((Boolean) read(room, "$.players[0].isHost")).isTrue();
 
 		// ô tìm kiếm: mã viết thường hoặc link đều ra phòng, không cần đăng nhập
@@ -96,12 +96,12 @@ class RoomIntegrationTest extends IntegrationTest {
 				"{\"narrator\":{\"mode\":\"PLAYER\",\"playerId\":\"00000000-0000-0000-0000-000000000000\"}}"), 400);
 
 		var ok = body(call(HttpMethod.PATCH, "/api/v1/rooms/" + code + "/settings", host.accessToken(),
-				"{\"voteSeconds\":30,\"roleDealing\":\"PICK\",\"narrator\":{\"mode\":\"RANDOM\",\"playerId\":\"" + other.userId() + "\"}}"), 200);
+				"{\"voteSeconds\":30,\"roleDealing\":\"AUTO\",\"narrator\":{\"mode\":\"RANDOM\",\"playerId\":\"" + other.userId() + "\"}}"), 200);
 		assertThat(read(ok, "$.settings.voteSeconds").toString()).isEqualTo("30");
 		assertThat(read(ok, "$.settings.narrator.mode").toString()).isEqualTo("RANDOM");
 		assertThat((Object) read(ok, "$.settings.narrator.playerId")).isNull();
 		assertThat(read(ok, "$.settings.nightSeconds").toString()).isEqualTo("45");
-		assertThat(read(ok, "$.settings.roleDealing").toString()).isEqualTo("PICK");
+		assertThat(read(ok, "$.settings.roleDealing").toString()).isEqualTo("AUTO");
 	}
 
 	@Test

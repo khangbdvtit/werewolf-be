@@ -66,9 +66,10 @@ class RoomSetupIntegrationTest extends IntegrationTest {
 		body(call(HttpMethod.PATCH, url, host.accessToken(), "{\"roleCounts\":{\"WEREWOLF\":2,\"SEER\":2,\"VILLAGER\":5}}"), 400);
 		// thiếu Dân
 		body(call(HttpMethod.PATCH, url, host.accessToken(), "{\"roleCounts\":{\"WEREWOLF\":2,\"SEER\":1}}"), 400);
-		// phe Sói phải ít hơn một nửa: 3 Sói + 1 Sói nguyền / 8 thẻ → không hợp lệ
+		// Sói nguyền tối đa 1; không còn luật "ít hơn một nửa"
+		body(call(HttpMethod.PATCH, url, host.accessToken(), "{\"roleCounts\":{\"WEREWOLF\":1,\"CURSED_WOLF\":2,\"VILLAGER\":1}}"), 400);
 		body(call(HttpMethod.PATCH, url, host.accessToken(),
-				"{\"roleCounts\":{\"WEREWOLF\":3,\"CURSED_WOLF\":1,\"VILLAGER\":4}}"), 400);
+				"{\"roleCounts\":{\"WEREWOLF\":4,\"CURSED_WOLF\":1,\"VILLAGER\":1}}"), 200);
 		// tổng vượt maxPlayers (12)
 		body(call(HttpMethod.PATCH, url, host.accessToken(), "{\"roleCounts\":{\"WEREWOLF\":3,\"VILLAGER\":10}}"), 400);
 

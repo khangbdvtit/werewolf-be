@@ -19,7 +19,7 @@ public record RoomSettings(
 		RoleDealing roleDealing,
 		Narrator narrator) {
 
-	/** AUTO: hệ thống chia thẻ; PICK: người chơi tự lật thẻ úp (GAME_RULES §2.1). */
+	/** PICK (mặc định): người chơi tự lật thẻ úp; AUTO: hệ thống chia (GAME_RULES §2.1). */
 	public enum RoleDealing { AUTO, PICK }
 
 	public enum NarratorMode { AUTO, RANDOM, PLAYER }
@@ -30,7 +30,7 @@ public record RoomSettings(
 
 	static final RoomSettings DEFAULTS = new RoomSettings(12, 45, 180, 60, true,
 			counts(Map.of(Role.WEREWOLF, 2, Role.SEER, 1, Role.BODYGUARD, 1, Role.WITCH, 1, Role.VILLAGER, 3)),
-			RoleDealing.AUTO, Narrator.AUTO);
+			RoleDealing.PICK, Narrator.AUTO);
 
 	/** Đủ mọi vai (vai không gửi = 0), thứ tự cố định để JSON ổn định. */
 	static Map<Role, Integer> counts(Map<Role, Integer> given) {
@@ -41,10 +41,6 @@ public record RoomSettings(
 
 	int totalCards() {
 		return roleCounts.values().stream().mapToInt(Integer::intValue).sum();
-	}
-
-	int wolfCards() {
-		return roleCounts.entrySet().stream().filter(e -> e.getKey().wolfSide).mapToInt(Map.Entry::getValue).sum();
 	}
 
 	/** Thay đổi một phần (POST /rooms, PATCH settings); null = giữ nguyên. */
