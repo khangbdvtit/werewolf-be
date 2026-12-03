@@ -33,7 +33,7 @@ Thư mục này do QA sở hữu. Các file:
 - Container thật: **PostgreSQL** và **Redis** (cùng major version với production). Không dùng H2.
 - Dùng `@SpringBootTest(webEnvironment = RANDOM_PORT)` + một base class dùng chung container (singleton container) để tránh khởi động lại mỗi class.
 - Phạm vi:
-  - REST API: auth (Google token giả lập qua mock JWKS / WireMock), guest, tạo/tham gia/rời phòng, mời qua email (SMTP giả: GreenMail hoặc Mailpit container).
+  - REST API: auth (Google token giả lập qua mock JWKS / WireMock), guest, tạo/tham gia/rời phòng, lookup mã/link. (Mời qua email: sau MVP.)
   - WebSocket/STOMP (`/ws`, `/topic/rooms/{code}`, `/user/queue/events`): nhiều client test cùng kết nối 1 phòng, chơi hết 1 ván với seed cố định, kiểm từng client chỉ nhận đúng event được phép.
   - Migration DB (Flyway/Liquibase) chạy sạch từ đầu trên DB rỗng.
   - Redis: state phòng sống sót khi một instance BE restart (nếu thiết kế có hỗ trợ), TTL phòng rỗng.
@@ -44,11 +44,11 @@ Thư mục này do QA sở hữu. Các file:
 - Chạy với BE thật + Postgres + Redis qua docker compose; LiveKit dùng `livekit-server --dev` trong container.
 - Google login: trong môi trường test bật profile `e2e` cho phép đăng nhập bằng test-user (không gọi Google thật). Có thêm 1 smoke test thủ công với Google thật trước mỗi release.
 - Nhiều người chơi = nhiều `browser.newContext()` trong cùng test (mỗi context 1 người). Ván 8 người chạy được trong 1 worker.
-- Media: Chromium với `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream`; chỉ kiểm có track audio/video kết nối và tắt mic khi chết/ban đêm, không kiểm chất lượng.
+- Media: Chromium với `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream`; chỉ kiểm có track audio kết nối (MVP không có video) và tắt mic khi chết/ban đêm, không kiểm chất lượng.
 - Bộ E2E MVP (tối thiểu):
   1. Guest tạo phòng → copy link → người thứ 2 vào bằng link.
   2. Vào phòng bằng mã ID qua ô tìm kiếm; bằng link dán vào ô tìm kiếm.
-  3. Đăng nhập Google (test-user) → tạo phòng → mời qua email (kiểm mail trong Mailpit có link đúng).
+  3. Đăng nhập Google (mock) → tạo phòng → sao chép mã phòng → người khác vào bằng mã.
   4. 8 người chơi hết 1 ván tới khi có phe thắng (seed cố định).
   5. 1 người reload trang giữa đêm → quay lại đúng phòng, đúng vai, đúng phase.
   6. Chủ phòng rời phòng khi đang ở lobby → quyền chủ phòng chuyển cho người khác.
@@ -99,8 +99,9 @@ Mỗi bug luật chơi khi sửa phải kèm 1 test tái hiện (regression test
 
 ## 5. Tài liệu nguồn
 
-- Luật chơi & state machine: [`docs/GAME_RULES.md`](../GAME_RULES.md) (đã chốt). Vai MVP: Dân, Sói, Tiên tri, Bác sĩ; Phù thủy/Thợ săn sau MVP.
+- Luật chơi & state machine: [`docs/GAME_RULES.md`](../GAME_RULES.md). Vai: Dân, Sói, Sói nguyền, Tiên tri, Bảo vệ, Phù thủy, Thợ săn, Pháp sư câm lặng. Có chế độ quản trò (Tự động / người / bốc thăm).
 - Kiến trúc & giao thức: [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md), [`docs/api/`](../api/) — STOMP over WebSocket (ADR-0004), mã phòng (ADR-0009).
 - Phòng 8–20 người; thời gian mỗi pha cấu hình được (`nightSeconds`, `discussionSeconds`, `voteSeconds`). Môi trường test cần cho phép hạ số người tối thiểu để chạy nhanh.
 
-Câu hỏi còn mở (đánh dấu "chốt với BE" trong `game-rules-test-cases.md`): Tiên tri soi lại trong cùng đêm, phiếu trắng hoà với người nhiều phiếu nhất, mốc kiểm thắng khi có người rời ván, người `LEFT` vào lại.
+Trạng thái luật (xem đầu `game-rules-test-cases.md`):
+- Luật đồng bộ tới commit 0589f58. Không còn điểm ❔ mở. Người bị câm không được bỏ phiếu (Kam chốt).
