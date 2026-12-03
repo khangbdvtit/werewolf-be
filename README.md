@@ -31,6 +31,13 @@ Biến môi trường: xem [.env.example](.env.example). Spring không tự đ�
 
 - Test đơn vị/slice chạy không cần Docker.
 - Test tích hợp (`*IntegrationTest`) dùng Testcontainers, tự bỏ qua nếu máy không có Docker; CI luôn chạy.
+- Lỗi `Unable to establish loopback connection` trên Windows (JDK không tạo được Unix socket trong thư mục TEMP): chạy với
+  `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:/khong-ton-tai` để JDK dùng TCP loopback thay thế.
+
+## Đăng nhập khi dev
+
+Google đang ở chế độ mock (`APP_AUTH_GOOGLE_MOCK=true`): gửi `idToken` dạng `mock:<sub>:<tên>`, ví dụ
+`mock:alice:Alice`. Khi có Google Client ID thật: đặt `APP_AUTH_GOOGLE_MOCK=false` và `GOOGLE_CLIENT_ID`.
 
 ## Cấu trúc
 
