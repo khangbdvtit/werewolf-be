@@ -42,7 +42,7 @@ Mỗi phòng game có **hai** LiveKit room. Mọi quyền do BE đặt qua LiveK
 | LOBBY | pub+sub | — | (chưa có) | — |
 | ROLE_REVEAL | pub+sub | — | không pub, không sub | — |
 | NIGHT | **không pub, không sub** | không pub, không sub | **pub+sub** | xoá khỏi room |
-| DAY_ANNOUNCE, DAY_DISCUSSION, DAY_VOTE, VOTE_RESULT | pub+sub | sub | không pub, không sub | xoá khỏi room |
+| DAY_ANNOUNCE, DAY_DISCUSSION, DAY_VOTE, VOTE_RESULT | pub+sub (người bị Pháp sư câm: **chỉ sub**) | sub | không pub, không sub | xoá khỏi room |
 | ENDED | pub+sub (mọi người) | pub+sub | xoá room | — |
 
 Quản trò là người: pub+sub ở `room-{code}` mọi pha (ban đêm người khác bị khoá sub nên không ai nghe được quản trò ở kênh chung), và có token `room-{code}-wolves` với pub+sub mọi pha. Chỉ audio: token cấp `canPublishSources = [MICROPHONE]`.

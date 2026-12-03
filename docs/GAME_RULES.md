@@ -4,7 +4,7 @@
 
 | Câu hỏi | Chốt |
 |---|---|
-| Bộ vai | **Dân, Sói, Tiên tri, Bảo vệ** (chốt từ đầu) + **Thợ săn, Sói nguyền, Phù thủy, Thám tử** (Kam thêm 03/12, Thám tử thay Kị sĩ). Khả năng xem §1. |
+| Bộ vai | **Dân, Sói, Tiên tri, Bảo vệ** (chốt từ đầu) + **Thợ săn, Sói nguyền, Phù thủy, Pháp sư câm lặng** (Kam thêm 03/12; Pháp sư thay Thám tử, Thám tử thay Kị sĩ). Khả năng xem §1. |
 | Chia vai | Host chọn trong LOBBY: **hệ thống tự chia** (`AUTO`, mặc định) hoặc **người chơi tự lật thẻ** (`PICK`). Xem §2.1. |
 | Bỏ phiếu hoà | **Không ai bị loại.** Phiếu trắng nhiều nhất cũng không ai bị loại. |
 | Sói chọn hoà | Không ai bị giết đêm đó. |
@@ -26,8 +26,8 @@
 |---|---|---|
 | Sói (`WEREWOLF`) | Sói | Ban đêm cùng chọn 1 người để giết. Biết đồng bọn, nói với nhau ban đêm. |
 | Sói nguyền (`CURSED_WOLF`) | Sói | Thức và chọn mục tiêu cùng bầy Sói. **Một lần mỗi ván**, thay vì giết, có thể *nguyền* mục tiêu của bầy: người đó không chết mà âm thầm thành Sói (`WEREWOLF`) từ đêm sau, biết đồng bọn, đổi sang phe Sói. Nếu mục tiêu được Bảo vệ hoặc Phù thủy cứu thì lời nguyền không có tác dụng và **không bị tính là đã dùng**. Tiên tri soi Sói nguyền hoặc người đã bị nguyền → "là Sói". |
-| Tiên tri (`SEER`) | Dân | Mỗi đêm soi 1 người: biết **chính xác vai** của người đó. Người bị nguyền (kể cả trong chính đêm đó) hiện là `WEREWOLF`. |
-| Thám tử (`DETECTIVE`) | Dân | Mỗi đêm điều tra 1 người: chỉ biết người đó thuộc **phe tốt** (Dân) hay **phe xấu** (Sói), không biết vai cụ thể. Sói nguyền và người đã bị nguyền đều là **phe xấu**; người bị nguyền trong **chính đêm đó** cũng ra phe xấu (kết quả soi tính sau bước nguyền, §3.1). |
+| Tiên tri (`SEER`) | Dân | Mỗi đêm soi 1 người: biết người đó **có phải phe Sói hay không** (không biết vai cụ thể). Sói nguyền và người bị nguyền (kể cả trong chính đêm đó) đều ra **là Sói**. |
+| Pháp sư câm lặng (`SILENCER`) | Dân | Mỗi đêm chọn 1 người (không phải mình) để **câm**: suốt ban ngày hôm sau (từ `DAY_ANNOUNCE` tới hết `VOTE_RESULT`) người đó bị server tắt mic, không nói được, nhưng **vẫn được bỏ phiếu**. Cả phòng thấy ai bị câm trong `NIGHT_RESULT`. Không câm cùng một người 2 đêm liên tiếp. Không ảnh hưởng kênh Sói ban đêm. Pháp sư chết trong đêm thì lời câm đêm đó vẫn có hiệu lực. |
 | Bảo vệ (`BODYGUARD`) | Dân | Mỗi đêm bảo vệ 1 người (có thể là mình) khỏi bị Sói giết. Không bảo vệ cùng một người 2 đêm liên tiếp. Không chặn được bình độc của Phù thủy. |
 | Phù thủy (`WITCH`) | Dân | Có **1 bình cứu** và **1 bình độc** cho cả ván. Mỗi đêm, sau khi bầy Sói chốt, được biết ai bị cắn và có thể: dùng bình cứu cho người đó, và/hoặc dùng bình độc giết 1 người bất kỳ. Dùng được cả hai trong cùng một đêm. **Được tự cứu mình.** Phù thủy luôn thấy mục tiêu của bầy Sói, kể cả khi người đó đã được Bảo vệ (không biết việc bảo vệ); dùng bình cứu là **mất bình**, dù người đó vốn đã an toàn. |
 | Thợ săn (`HUNTER`) | Dân | Khi chết (bị cắn, bị treo, hoặc trúng độc), được **bắn 1 người** còn sống, người đó chết ngay. Không chọn trong thời gian cho phép = không bắn. Bị nguyền thành Sói thì mất khả năng này. |
@@ -55,7 +55,7 @@ Ngoài phạm vi hiện tại: Cupid, Già làng, Kẻ ngốc... Engine thiết 
 
 Bộ vai mặc định theo số người:
 
-| Số người | Phe Sói | Tiên tri | Bảo vệ | Phù thủy | Thợ săn | Thám tử | Dân |
+| Số người | Phe Sói | Tiên tri | Bảo vệ | Phù thủy | Thợ săn | Pháp sư | Dân |
 |---|---|---|---|---|---|---|---|
 | 8 | 2 Sói | 1 | 1 | 1 | – | – | 3 |
 | 9–11 | 2 Sói | 1 | 1 | 1 | 1 | – | 3–5 |
@@ -116,15 +116,16 @@ Quy tắc của `PICK` (server quyết định, client chỉ gửi ý định):
 
 ### 3.1 Giải quyết đêm (theo thứ tự)
 
-Đêm có hai bước. Bước 1 (`NIGHT`): Sói (kể cả Sói nguyền), Tiên tri, Thám tử, Bảo vệ chọn cùng lúc. Bước 2 (`NIGHT_WITCH`, 20s): Phù thủy thấy ai bị cắn và quyết định. Bước 2 **luôn chạy** nếu ván có Phù thủy, kể cả khi Phù thủy đã chết hoặc hết bình, để không lộ thông tin.
+Đêm có hai bước. Bước 1 (`NIGHT`): Sói (kể cả Sói nguyền), Tiên tri, Bảo vệ, Pháp sư câm lặng chọn cùng lúc. Bước 2 (`NIGHT_WITCH`, 20s): Phù thủy thấy ai bị cắn và quyết định. Bước 2 **luôn chạy** nếu ván có Phù thủy, kể cả khi Phù thủy đã chết hoặc hết bình, để không lộ thông tin.
 
 1. **Mục tiêu sói**: lựa chọn cuối cùng của mỗi Sói còn sống, ai nhiều phiếu nhất. Hoà hoặc không Sói nào chọn → không ai bị cắn. Sói nguyền quyết định giết hay nguyền.
 2. **Bảo vệ**: bảo vệ đúng mục tiêu → mục tiêu an toàn.
 3. **Phù thủy**: bình cứu cứu mục tiêu bị cắn; bình độc giết người được chọn (Bảo vệ không chặn được).
 4. **Nguyền**: mục tiêu bị nguyền và không được cứu → đổi vai thành Sói, không chết.
-5. **Tiên tri, Thám tử**: gửi `SEER_RESULT` / `DETECTIVE_RESULT` (kể cả nếu người soi chết đêm đó). Kết quả tính theo vai **sau** bước nguyền.
-6. Áp dụng cái chết → `NIGHT_RESULT`.
-7. Có Thợ săn vừa chết → pha `HUNTER_SHOT` (15s) trước khi sang pha tiếp theo.
+5. **Tiên tri**: gửi `SEER_RESULT` (kể cả nếu Tiên tri chết đêm đó). Kết quả tính theo vai **sau** bước nguyền.
+6. **Pháp sư**: ghi người bị câm cho ban ngày sắp tới (người đó chết đêm nay thì không còn ý nghĩa).
+7. Áp dụng cái chết → `NIGHT_RESULT` (kèm người bị câm).
+8. Có Thợ săn vừa chết → pha `HUNTER_SHOT` (15s) trước khi sang pha tiếp theo.
 
 Không chọn trước khi hết giờ = bỏ lượt.
 
@@ -152,7 +153,7 @@ Không chọn trước khi hết giờ = bỏ lượt.
 |---|---|---|---|---|
 | LOBBY, ROLE_REVEAL, ENDED | nói + nghe tất cả | như dân | nói + nghe (LOBBY/ENDED) | nói + nghe |
 | NIGHT | tắt mic, không nghe | nói + nghe **chỉ sói** | tắt mic, không nghe | nói + nghe ở cả hai kênh |
-| DAY_* , VOTE_RESULT | nói + nghe | nói + nghe | tắt mic, nghe | nói + nghe |
+| DAY_* , VOTE_RESULT | nói + nghe (người bị câm: **tắt mic**, vẫn nghe) | nói + nghe (bị câm: tắt mic) | tắt mic, nghe | nói + nghe |
 
 Sói nguyền ở kênh Sói như mọi Sói. Người bị nguyền vào kênh Sói từ đêm sau (nhận lại `ROLE_ASSIGNED` với vai mới và đồng bọn, rồi lấy token `wolfRoom`).
 
@@ -162,7 +163,7 @@ Hiện thực: kênh chung `room-{code}` + kênh Sói `room-{code}-wolves`, quy�
 
 ```
 room:{code}            STRING json Room { code, name, hostId, status, settings, members[{userId, displayName, avatarUrl, joinedAt}], publicSeq, createdAt } — thứ tự members = thứ tự vào, dùng để chuyển host
-game:{code}            STRING json GameState { gameId, phase, day, endsAt, version, players[{id, seat, role, alive, status}], nightChoices, votes, bodyguardLastProtected, witchPotions{heal, poison}, curseUsed, publicSeq }
+game:{code}            STRING json GameState { gameId, phase, day, endsAt, version, players[{id, seat, role, alive, status}], nightChoices, votes, bodyguardLastProtected, silencerLastTarget, silencedToday, witchPotions{heal, poison}, curseUsed, publicSeq }
 user:{id}:room         STRING code — đảm bảo mỗi user một phòng
 ```
 TTL: phòng `LOBBY` không hoạt động 2 giờ thì xoá. Khi `ENDED`, ghi `games` + `game_players` vào Postgres.
