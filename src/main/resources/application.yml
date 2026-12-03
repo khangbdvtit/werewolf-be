@@ -46,6 +46,8 @@ app:
     refresh-ttl-days: 30
   google:
     client-id: ${GOOGLE_CLIENT_ID:}
+    # true: chấp nhận ID token giả "mock:<sub>:<tên>". PHẢI tắt ở production.
+    mock: ${APP_AUTH_GOOGLE_MOCK:true}
   livekit:
     url: ${LIVEKIT_URL:ws://localhost:7880}
     api-key: ${LIVEKIT_API_KEY:devkey}
