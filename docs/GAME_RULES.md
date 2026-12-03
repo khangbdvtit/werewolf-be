@@ -133,6 +133,7 @@ Không chọn trước khi hết giờ = bỏ lượt.
 
 ### 3.2 Bỏ phiếu ban ngày
 - Chỉ người sống và không bị câm được bầu. Được bầu trắng (`targetId: null`). Người bị câm vẫn có thể bị bầu loại.
+- Người bị câm gửi `VOTE` → server từ chối với lỗi `PLAYER_SILENCED`. Họ không tính vào số người được bầu (`VOTE_PROGRESS.aliveCount`), không tính vào điều kiện kết thúc sớm, và không có trong `VOTE_RESULT.tally`. Không có ngưỡng đa số: chỉ so số phiếu giữa các phiếu đã bỏ (nhiều nhất bị loại, hoà → không ai).
 - Người nhiều phiếu nhất bị loại. **Hoà hoặc phiếu trắng nhiều nhất → không ai bị loại.**
 - Phiếu ẩn trong lúc bầu (chỉ có `VOTE_PROGRESS`), công khai trong `VOTE_RESULT`.
 
