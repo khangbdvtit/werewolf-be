@@ -1,5 +1,7 @@
 # WebSocket (STOMP) contract — v1
 
+Đã hiện thực ở BE (sprint 1): kết nối + xác thực, kiểm tra quyền subscribe, `sync` → `ROOM_SNAPSHOT` (phần `room`, `game = null`), sự kiện lobby `PLAYER_JOINED`, `PLAYER_LEFT`, `PLAYER_CONNECTION`, `SETTINGS_UPDATED`. Các sự kiện/hành động trong ván: ⏳.
+
 ## Kết nối
 
 - Endpoint: `wss://<be-host>/ws` (WebSocket thuần, không SockJS). Client gợi ý: `@stomp/stompjs`.
@@ -11,7 +13,7 @@
 
 | Hướng | Destination | Ý nghĩa |
 |---|---|---|
-| Subscribe | `/topic/rooms/{code}` | Sự kiện công khai của phòng. Chỉ thành viên mới subscribe được. |
+| Subscribe | `/topic/rooms/{code}` | Sự kiện công khai của phòng. Chỉ thành viên mới subscribe được; người ngoài → frame `ERROR` và đóng kết nối. Nên gọi REST `join` trước rồi mới subscribe. |
 | Subscribe | `/user/queue/events` | Sự kiện riêng cho user này (vai trò, kết quả soi, chat sói...). |
 | Subscribe | `/user/queue/errors` | Lỗi khi xử lý action do user gửi. |
 | Send | `/app/rooms/{code}/actions` | Mọi hành động trong ván. |
@@ -42,7 +44,8 @@ type Action =
   | { type: "NIGHT_TARGET"; targetId: string | null }   // Sói/Tiên tri/Bác sĩ chọn mục tiêu; null = bỏ
   | { type: "VOTE"; targetId: string | null }           // Bỏ phiếu ban ngày; null = bỏ phiếu trắng
   | { type: "WOLF_CHAT"; text: string }                 // Chat text giữa sói ban đêm, ≤ 200 ký tự
-  | { type: "SKIP_DISCUSSION" };                        // Host: kết thúc thảo luận sớm
+  | { type: "SKIP_DISCUSSION" }                         // Host (khi quản trò AUTO) hoặc quản trò: kết thúc thảo luận sớm
+  | { type: "ADVANCE_PHASE" };                          // Chỉ quản trò là người: kết thúc sớm pha đang chạy
 ```
 
 Có thể đổi lựa chọn nhiều lần trước khi hết giờ; lựa chọn cuối cùng có hiệu lực. Server kiểm tra pha, vai, người còn sống, mục tiêu hợp lệ; sai thì gửi lỗi về `/user/queue/errors`:
@@ -51,21 +54,22 @@ Có thể đổi lựa chọn nhiều lần trước khi hết giờ; lựa ch�
 { "code": "ACTION_NOT_ALLOWED", "message": "Not your turn", "actionType": "VOTE" }
 ```
 
-Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEAD`, `NOT_HOST`.
+Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEAD`, `NOT_HOST`, `NOT_NARRATOR`.
 
 ## Sự kiện công khai — `/topic/rooms/{code}`
 
 | type | payload | Khi nào |
 |---|---|---|
-| `PLAYER_JOINED` | `{ player }` | Có người vào phòng |
-| `PLAYER_LEFT` | `{ playerId, newHostId? }` | Rời/bị kick |
+| `PLAYER_JOINED` | `{ player: Member }` | Có người vào phòng (kể cả vào lại làm khán giả) |
+| `PLAYER_LEFT` | `{ playerId, newHostId: string \| null }` | Rời/bị kick |
 | `PLAYER_CONNECTION` | `{ playerId, connected }` | Mất/có lại kết nối WS |
-| `SETTINGS_UPDATED` | `{ settings }` | Host đổi cài đặt |
-| `GAME_STARTED` | `{ gameId, players: [{id, displayName, seat}], roleCounts: {WEREWOLF: 2, SEER: 1, DOCTOR: 1, VILLAGER: 4} }` | Bắt đầu ván |
+| `SETTINGS_UPDATED` | `{ settings: RoomSettings }` | Host đổi cài đặt, hoặc quản trò được chọn rời phòng (về `AUTO`) |
+| `GAME_STARTED` | `{ gameId, narrator: { mode: "AUTO" \| "PLAYER", playerId: string \| null }, players: [{id, displayName, seat}], roleCounts: {WEREWOLF: 2, SEER: 1, DOCTOR: 1, VILLAGER: 4} }` | Bắt đầu ván. `RANDOM` đã được bốc thành `PLAYER`. `players` không gồm quản trò |
 | `PHASE_CHANGED` | `{ phase, day, endsAt }` | Mỗi lần đổi pha (xem GAME_RULES.md) |
 | `NIGHT_RESULT` | `{ day, deaths: [{playerId, role?}] }` | Sáng ra; `deaths` rỗng nếu không ai chết. `role` có nếu `revealRoleOnDeath` |
 | `VOTE_PROGRESS` | `{ votedCount, aliveCount }` | Mỗi khi có người bỏ phiếu (không lộ ai bầu ai) |
 | `VOTE_RESULT` | `{ day, tally: [{targetId, votes, voterIds}], eliminated: {playerId, role?} | null }` | Hết giờ bỏ phiếu. Phiếu công khai sau khi chốt |
+| `NARRATOR_MESSAGE` | `{ text, key, params }` | Lời dẫn bằng chữ của hệ thống, ở mọi chế độ quản trò. `key` + `params` để FE tự dịch/định dạng (vd. `key: "NIGHT_FALLS"`, `params: {day: 2}`); `text` là bản tiếng Việt sẵn dùng |
 | `GAME_ENDED` | `{ winner: "VILLAGERS" | "WEREWOLVES", roles: [{playerId, role, alive}] }` | Kết thúc ván, lộ toàn bộ vai |
 
 ## Sự kiện riêng — `/user/queue/events`
@@ -77,6 +81,7 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | `WOLF_TARGETS` | `{ choices: [{wolfId, targetId}] }` | Các sói, mỗi khi một sói đổi mục tiêu |
 | `WOLF_CHAT` | `{ fromId, text }` | Các sói |
 | `SEER_RESULT` | `{ targetId, isWerewolf }` | Tiên tri, đầu buổi sáng |
+| `NARRATOR_VIEW` | `{ roles: [{playerId, role, alive}], nightChoices: [{playerId, role, targetId}] }` | Chỉ quản trò là người: khi bắt đầu ván và mỗi khi có lựa chọn ban đêm thay đổi |
 | `ACTION_ACK` | `{ actionType, targetId }` | Người vừa gửi action hợp lệ |
 | `ROOM_SNAPSHOT` | xem dưới | Trả lời `sync` |
 
@@ -88,11 +93,14 @@ type RoomSnapshot = {
     gameId: string;
     phase: Phase; day: number; endsAt: string | null;
     players: { id: string; seat: number; alive: boolean; revealedRole?: Role }[];
-    me: { role: Role; alive: boolean; teammates?: string[]; currentChoice?: string | null; seerHistory?: {targetId: string; isWerewolf: boolean}[] };
+    narrator: { mode: "AUTO" | "PLAYER"; playerId: string | null };
+    me: { role: Role | null; alive: boolean; isNarrator: boolean; isSpectator: boolean; teammates?: string[]; currentChoice?: string | null; seerHistory?: {targetId: string; isWerewolf: boolean}[] };
     votes?: { votedCount: number; aliveCount: number };
   };
 };
 ```
+
+`me.role` là `null` khi người đó là quản trò. Quản trò là người nhận thêm `NARRATOR_VIEW` ngay sau snapshot.
 
 ## Kiểu enum
 

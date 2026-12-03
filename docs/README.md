@@ -18,9 +18,10 @@ Hạ tầng (docker-compose, LiveKit, TURN): xem `infra/README.md` (RTC/Infra s�
 
 1. Đăng nhập Google hoặc chơi với tư cách khách (guest).
 2. Tạo phòng 8–20 người.
-3. Mời bằng link, email hoặc mã phòng.
+3. Mời bằng cách copy link hoặc mã phòng (người dùng tự gửi qua mạng xã hội).
 4. Một ô tìm kiếm duy nhất nhận cả mã phòng lẫn link.
 5. Vòng chơi cơ bản: Đêm → Ngày (thảo luận, bỏ phiếu) → lặp đến khi có phe thắng.
-6. Voice/video qua LiveKit, tự tắt/mở mic theo pha.
+6. Voice qua LiveKit (chỉ audio + ảnh đại diện), tự tắt/mở mic theo pha.
+7. Quản trò: host chọn một người, bốc thăm, hoặc "Tự động" (hệ thống dẫn bằng chữ).
 
-Ngoài MVP (không làm lúc này): vai trò mở rộng (Thợ săn, Phù thủy, Cupid...), chat text lưu lịch sử, xếp hạng, bạn bè, replay, nhiều instance BE.
+Ngoài MVP (không làm lúc này): video, mời qua email, quản trò hệ thống nói bằng voice, vai trò mở rộng (Thợ săn, Phù thủy, Cupid...), chat text lưu lịch sử, xếp hạng, bạn bè, replay, nhiều instance BE.

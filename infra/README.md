@@ -27,7 +27,7 @@ Mỗi phòng game có **hai** LiveKit room. Mọi quyền do BE đặt qua LiveK
 | LiveKit room | Ai có token | Mục đích |
 |---|---|---|
 | `room-{code}` | Mọi thành viên phòng | Kênh chung (ngày, lobby) |
-| `room-{code}-wolves` | Chỉ Sói, cấp khi ván bắt đầu | Kênh Sói ban đêm |
+| `room-{code}-wolves` | Sói và quản trò là người, cấp khi ván bắt đầu | Kênh Sói ban đêm |
 
 - `identity` = `userId`, `name` = `displayName`. Token hạn 6 giờ, grant `roomJoin` cho đúng một room.
 - `canPublishData = false` ở mọi room (chat đi qua STOMP).
@@ -37,13 +37,15 @@ Mỗi phòng game có **hai** LiveKit room. Mọi quyền do BE đặt qua LiveK
 
 `pub` = `canPublish`, `sub` = `canSubscribe`.
 
-| Pha | `room-{code}`: người sống | `room-{code}`: người chết | `room-{code}-wolves`: Sói sống | Sói chết |
+| Pha | `room-{code}`: người sống | `room-{code}`: người chết / khán giả | `room-{code}-wolves`: Sói sống | Sói chết |
 |---|---|---|---|---|
 | LOBBY | pub+sub | — | (chưa có) | — |
 | ROLE_REVEAL | pub+sub | — | không pub, không sub | — |
 | NIGHT | **không pub, không sub** | không pub, không sub | **pub+sub** | xoá khỏi room |
 | DAY_ANNOUNCE, DAY_DISCUSSION, DAY_VOTE, VOTE_RESULT | pub+sub | sub | không pub, không sub | xoá khỏi room |
 | ENDED | pub+sub (mọi người) | pub+sub | xoá room | — |
+
+Quản trò là người: pub+sub ở `room-{code}` mọi pha (ban đêm người khác bị khoá sub nên không ai nghe được quản trò ở kênh chung), và có token `room-{code}-wolves` với pub+sub mọi pha. Chỉ audio: token cấp `canPublishSources = [MICROPHONE]`.
 
 Hành vi cần xác nhận khi hiện thực (QA + RTC kiểm thử): thu hồi `canPublish` làm LiveKit gỡ track đang phát; thu hồi `canSubscribe` dừng forward media ngay. Nếu không đúng như mong đợi, BE gọi thêm `MutePublishedTrack` cho từng track.
 
@@ -67,7 +69,7 @@ Dev không cần TURN (cùng máy). Production:
   ```
 - Signaling qua `wss://livekit.<domain>` sau reverse proxy có TLS (Caddy/Nginx), HTTP/1.1 Upgrade.
 - Khoá API production lấy từ secret manager, không commit. Khi chạy nhiều node LiveKit cần Redis riêng cho LiveKit.
-- Ước lượng: 20 người, audio + video 360p simulcast ≈ 20 × 19 luồng xuống/phòng; một VM 4 vCPU chịu ~10–20 phòng như vậy. Đo thật trước khi chọn cấu hình.
+- Ước lượng: 20 người, chỉ audio (Opus ~32 kbps) ≈ 20 × 19 luồng xuống/phòng ≈ 12 Mbps/phòng; một VM 4 vCPU chịu vài chục phòng như vậy. Đo thật trước khi chọn cấu hình.
 
 ## 4. CI
 

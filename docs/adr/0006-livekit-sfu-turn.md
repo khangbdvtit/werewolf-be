@@ -3,7 +3,7 @@
 Trạng thái: Accepted · 2026-12-03
 
 ## Bối cảnh
-Phòng 8–20 người có voice/video. Mesh P2P không chịu nổi ở 20 người. Cần tắt/mở nghe-nói theo pha (ban đêm chỉ sói nghe nhau).
+Phòng 8–20 người có voice (MVP chỉ audio, sau này có thể thêm video). Mesh P2P không chịu nổi ở 20 người. Cần tắt/mở nghe-nói theo pha (ban đêm chỉ sói nghe nhau).
 
 ## Quyết định
 - LiveKit SFU tự host (Docker ở dev). Mỗi phòng game ↔ hai LiveKit room: `room-{code}` (chung) và `room-{code}-wolves` (chỉ Sói có token); identity = `userId`.
