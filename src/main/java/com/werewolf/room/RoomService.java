@@ -232,9 +232,6 @@ public class RoomService {
 			}
 		}
 		if (s.totalCards() > s.maxPlayers()) throw ApiException.badRequest("roleCounts total exceeds maxPlayers");
-		if (2 * s.wolfCards() >= s.totalCards()) {
-			throw ApiException.badRequest("Wolves must be fewer than half of all role cards");
-		}
 		var n = s.narrator();
 		if (n.mode() == NarratorMode.PLAYER) {
 			if (n.playerId() == null || !room.isMember(n.playerId())) {

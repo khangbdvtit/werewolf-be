@@ -5,6 +5,7 @@
 | Câu hỏi | Chốt |
 |---|---|
 | Số lượng vai | Host tự chọn số lượng từng vai khi tạo phòng/trong LOBBY (§2). |
+| Luồng màn hình | Tạo phòng (tên, mật khẩu) → **màn hình phân vai** (host chọn số lượng vai, mọi người chờ ở đây = LOBBY) → host bấm **Bắt đầu** → màn hình chơi, lưới thẻ úp để lật (`PICK`, mặc định; `AUTO` vẫn chọn được). Lưới thẻ: 1 cột từ 320px, rồi 2, 3, 4 cột (FE/Designer). |
 | Thời gian pha (mặc định) | Đêm **45s**, thảo luận **3 phút**, bỏ phiếu **60s**; host chỉnh được trong LOBBY. |
 | Phòng | Tên phòng **bắt buộc**, mật khẩu **tuỳ chọn** (vào phòng phải nhập đúng). |
 | Ảnh đại diện | Lấy từ Google; khách dùng **ảnh mặc định**. |
@@ -34,7 +35,7 @@
 | Sói (`WEREWOLF`) | Sói | Ban đêm cùng chọn 1 người để giết. Biết đồng bọn, nói với nhau ban đêm. |
 | Sói nguyền (`CURSED_WOLF`) | Sói | Thức và chọn mục tiêu cùng bầy Sói. **Một lần mỗi ván**, thay vì giết, có thể *nguyền* mục tiêu của bầy: người đó không chết mà âm thầm thành Sói (`WEREWOLF`) từ đêm sau, biết đồng bọn, đổi sang phe Sói. Nếu mục tiêu được Bảo vệ hoặc Phù thủy cứu thì lời nguyền không có tác dụng và **không bị tính là đã dùng**. Tiên tri soi Sói nguyền hoặc người đã bị nguyền → "là Sói". |
 | Tiên tri (`SEER`) | Dân | Mỗi đêm soi 1 người: biết người đó **có phải phe Sói hay không** (không biết vai cụ thể). Sói nguyền và người bị nguyền (kể cả trong chính đêm đó) đều ra **là Sói**. |
-| Pháp sư câm lặng (`SILENCER`) | Dân | Mỗi đêm chọn 1 người (không phải mình) để **câm**: suốt ban ngày hôm sau (từ `DAY_ANNOUNCE` tới hết `VOTE_RESULT`) người đó bị server tắt mic, không nói được, và **không được bỏ phiếu** (Kam chốt 03/12). Cả phòng thấy ai bị câm trong `NIGHT_RESULT`. Không câm cùng một người 2 đêm liên tiếp (chỉ so với mục tiêu của **đêm ngay trước**; đêm trước bỏ lượt thì không có giới hạn nào). Không ảnh hưởng kênh Sói ban đêm. Pháp sư chết trong đêm thì lời câm đêm đó vẫn có hiệu lực. |
+| Pháp sư câm lặng (`SILENCER`) | Dân | Mỗi đêm chọn 1 người (không phải mình) để **câm**: suốt ban ngày hôm sau (từ `DAY_ANNOUNCE` tới hết `VOTE_RESULT`) người đó **không làm được gì** (Kam chốt 03/12): bị server tắt mic, không chat (mọi kênh), không bỏ phiếu, không dùng khả năng nào trong ngày đó (vd. Thợ săn bị treo trong ngày đó thì không được bắn; host bị câm không bấm được `SKIP_DISCUSSION`). Vẫn nghe, xem và được rời phòng. Cả phòng thấy ai bị câm trong `NIGHT_RESULT`. Không câm cùng một người 2 đêm liên tiếp (chỉ so với mục tiêu của **đêm ngay trước**; đêm trước bỏ lượt thì không có giới hạn nào). Không ảnh hưởng kênh Sói ban đêm. Pháp sư chết trong đêm thì lời câm đêm đó vẫn có hiệu lực. |
 | Bảo vệ (`BODYGUARD`) | Dân | Mỗi đêm bảo vệ 1 người (có thể là mình) khỏi bị Sói giết. Không bảo vệ cùng một người 2 đêm liên tiếp (chỉ so với đêm ngay trước, giống Pháp sư). Không chặn được bình độc của Phù thủy. |
 | Phù thủy (`WITCH`) | Dân | Có **1 bình cứu** và **1 bình độc** cho cả ván. Mỗi đêm, sau khi bầy Sói chốt, được biết ai bị cắn và có thể: dùng bình cứu cho người đó, và/hoặc dùng bình độc giết 1 người bất kỳ. Dùng được cả hai trong cùng một đêm. **Được tự cứu mình.** Phù thủy luôn thấy mục tiêu của bầy Sói, kể cả khi người đó đã được Bảo vệ (không biết việc bảo vệ); dùng bình cứu là **mất bình**, dù người đó vốn đã an toàn. |
 | Thợ săn (`HUNTER`) | Dân | Khi chết (bị cắn, bị treo, hoặc trúng độc), được **bắn 1 người** còn sống, người đó chết ngay. Không chọn trong thời gian cho phép = không bắn. Bị nguyền thành Sói thì mất khả năng này. |
@@ -64,12 +65,12 @@ Host đặt số lượng từng vai trong LOBBY (`settings.roleCounts`, Kam ch�
 |---|---|---|
 | Sói (`WEREWOLF`) | 1 | không giới hạn |
 | Dân (`VILLAGER`) | 1 | không giới hạn |
-| Sói nguyền (`CURSED_WOLF`) | 0 | 1 |
+| Sói nguyền (`CURSED_WOLF`) | 0 | 1 (tính riêng, không nằm trong số Sói) |
 | Tiên tri, Bảo vệ, Phù thủy, Thợ săn, Pháp sư câm lặng | 0 | 1 mỗi vai |
 
 Ràng buộc kiểm tra mỗi lần host lưu:
 - Tổng số thẻ ≤ `maxPlayers`.
-- **Phe Sói (Sói + Sói nguyền) < một nửa tổng số thẻ** (`2 × phe Sói < tổng`).
+- Phe Sói (Sói + Sói nguyền) **ít hơn số người chơi**. Vì luôn có ít nhất 1 Dân nên điều này luôn đúng khi tổng thẻ = số người chơi; không còn luật "ít hơn một nửa" (Kam bỏ 03/12).
 
 Kiểm tra khi bấm bắt đầu: **tổng số thẻ = số người chơi** (không tính quản trò là người và khán giả), nếu không → `409 ROLE_COUNT_MISMATCH`.
 
@@ -79,8 +80,8 @@ Mặc định khi tạo phòng: 2 Sói, 1 Tiên tri, 1 Bảo vệ, 1 Phù thủy
 
 | Chế độ | Diễn ra thế nào |
 |---|---|
-| `AUTO` (mặc định) | Bắt đầu ván, hệ thống xáo bộ thẻ và chia mỗi người 1 thẻ, rồi vào `ROLE_REVEAL`. |
-| `PICK` | Bắt đầu ván vào pha `ROLE_PICK` (30s): mọi người thấy một hàng thẻ úp, số thẻ = số người chơi. Mỗi người bấm chọn 1 thẻ chưa ai lấy (ai bấm trước được trước) và lật để xem vai của mình. Người khác chỉ thấy thẻ đó đã có người lấy, không thấy vai. Hết giờ mà ai chưa chọn thì hệ thống chia ngẫu nhiên thẻ còn lại. Sau đó vào `ROLE_REVEAL`. |
+| `AUTO` | Bắt đầu ván, hệ thống xáo bộ thẻ và chia mỗi người 1 thẻ, rồi vào `ROLE_REVEAL`. |
+| `PICK` (mặc định) | Bắt đầu ván vào pha `ROLE_PICK` (30s): mọi người thấy một lưới thẻ úp, số thẻ = số người chơi. Mỗi người bấm chọn 1 thẻ chưa ai lấy (ai bấm trước được trước) và lật để xem vai của mình. Người khác chỉ thấy thẻ đó đã có người lấy, không thấy vai. Hết giờ mà ai chưa chọn thì hệ thống chia ngẫu nhiên thẻ còn lại. Sau đó vào `ROLE_REVEAL`. |
 
 Ở cả hai chế độ, bộ thẻ được xáo phía server; vị trí thẻ úp không tiết lộ gì về vai.
 
@@ -156,6 +157,9 @@ Không chọn trước khi hết giờ = bỏ lượt.
 - Người chết: ở lại xem, **luôn bị tắt mic**, không hành động, không bầu. Nghe được âm thanh ban ngày; ban đêm không nghe gì.
 - Rời phòng giữa ván (`leave`): coi như chết, trạng thái `LEFT`, lộ vai nếu `revealRoleOnDeath`. Vào lại (`join`) trong lúc ván còn chạy → làm khán giả (§4.2).
 
+- Mất kết nối WS: vẫn còn trong ván; không gửi action thì coi như bỏ lượt. Không tự loại người mất kết nối ở MVP.
+- Host hoặc quản trò mất kết nối: ván vẫn chạy bằng timer.
+
 ### 4.1 Chat chữ
 
 Gửi qua STOMP `/app/rooms/{code}/chat`, tối đa 200 ký tự, phát cho cả phòng bằng sự kiện `CHAT_MESSAGE`. Không lưu lịch sử (vào sau không thấy tin cũ).
@@ -163,7 +167,7 @@ Gửi qua STOMP `/app/rooms/{code}/chat`, tối đa 200 ký tự, phát cho cả
 | Lúc | Ai được chat |
 |---|---|
 | LOBBY, ENDED | Mọi thành viên |
-| Ban ngày (`DAY_*`, `VOTE_RESULT`) | Người chơi còn sống và **không bị câm**, quản trò là người |
+| Ban ngày (`DAY_*`, `VOTE_RESULT`) | Người chơi còn sống và **không bị câm**, quản trò là người. Kênh `SPECTATOR`: khán giả, người chết, quản trò là người (người bị câm cũng không chat kênh này) |
 | Ban đêm và các pha còn lại | Không ai (Sói dùng `WOLF_CHAT` riêng) |
 
 Trong ván, người chết và khán giả đọc được chat chung nhưng không gửi vào đó. Họ có **kênh chat khán giả** riêng (`channel: "SPECTATOR"`), chỉ người chết, khán giả và quản trò là người đọc được, người chơi còn sống không thấy. Gửi khi không được phép → lỗi `CHAT_NOT_ALLOWED`.
@@ -171,11 +175,10 @@ Trong ván, người chết và khán giả đọc được chat chung nhưng kh
 ### 4.2 Khán giả
 
 - Ai vào phòng khi ván đã bắt đầu (kể cả người vừa rời ván rồi vào lại) thành **khán giả**. Mật khẩu phòng vẫn áp dụng. Khán giả không tính vào `maxPlayers`, tối đa 20 khán giả mỗi phòng (`ROOM_FULL` nếu vượt).
-- Khán giả thấy: danh sách người chơi, pha, đồng hồ, người chết và vai đã lộ, kết quả bỏ phiếu, lời dẫn quản trò, chat. **Không** thấy vai còn ẩn, lựa chọn ban đêm, kênh Sói.
-- Khán giả nghe: như người chết (nghe ban ngày, không nghe ban đêm), luôn tắt mic.
+- Khán giả thấy **đầy đủ thông tin** (Kam chốt 03/12): vai của mọi người chơi ngay từ khi vào, lựa chọn ban đêm, người bị câm, cùng mọi thứ công khai. Nhận qua `SPECTATOR_VIEW` (giống `NARRATOR_VIEW`).
+- Để không lộ cho người chơi: khán giả **luôn tắt mic** và chỉ chat trong kênh khán giả (`SPECTATOR`); người chơi còn sống không bao giờ nhận kênh này. Người chết cũng ở kênh khán giả nhưng **không** nhận `SPECTATOR_VIEW` (vẫn chỉ thấy thông tin công khai).
+- Khán giả nghe: như người chết (nghe ban ngày, không nghe ban đêm).
 - Khi ván kết thúc và phòng về LOBBY, khán giả thành thành viên bình thường nếu còn chỗ (theo thứ tự vào), người còn lại vẫn là khán giả.
-- Mất kết nối WS: vẫn còn trong ván; không gửi action thì coi như bỏ lượt. Không tự loại người mất kết nối ở MVP.
-- Host hoặc quản trò mất kết nối: ván vẫn chạy bằng timer.
 
 ## 5. Quy tắc âm thanh theo pha (LiveKit)
 

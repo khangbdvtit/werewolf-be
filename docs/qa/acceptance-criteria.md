@@ -19,14 +19,17 @@ Một tính năng được coi là xong khi **mọi AC** của nó có test tự
 
 | ID | Tiêu chí |
 |---|---|
-| AC-ROOM-01 | Given đã đăng nhập (Google hoặc khách), When bấm "Tạo phòng", Then vào lobby phòng mới, là chủ phòng, thấy mã phòng và link mời. |
+| AC-ROOM-01 | Given đã đăng nhập, When tạo phòng với **tên (bắt buộc)** và **mật khẩu (tuỳ chọn)**, Then vào màn hình phân vai của phòng mới, là chủ phòng, thấy mã phòng và link mời. |
 | AC-ROOM-02 | Mã phòng 6 ký tự Crockford Base32 (không có I, L, O, U), duy nhất trong số phòng đang hoạt động (ADR-0009). |
 | AC-ROOM-03 | Lobby hiển thị danh sách người chơi realtime: ai vào/ra thì mọi người thấy trong < 1 s. |
-| AC-ROOM-04 | Phòng có tối đa 20 người. Người thứ 21 nhận thông báo "Phòng đã đầy", không vào được. |
-| AC-ROOM-05 | Chỉ chủ phòng thấy nút "Bắt đầu"; nút bị khóa khi chưa đủ số người tối thiểu, có ghi chú lý do. |
-| AC-ROOM-06 | Khi ván đã bắt đầu, người mới vào bằng link/ID nhận thông báo "Ván đang diễn ra" (MVP không có chế độ xem). Ngoại lệ: người đã rời ván (`LEFT`) được vào lại làm khán giả đã chết. |
+| AC-ROOM-04 | Phòng có tối đa `maxPlayers` người chơi (8–20, mặc định 12). Người vượt quá nhận "Phòng đã đầy" (`ROOM_FULL`). |
+| AC-ROOM-05 | Chỉ chủ phòng thấy nút "Bắt đầu"; nút bị khoá khi < 8 người chơi hoặc tổng số thẻ vai ≠ số người chơi, có ghi chú lý do. |
+| AC-ROOM-06 | Khi ván đã bắt đầu, người mới vào (đúng mật khẩu nếu có) thành **khán giả**: thấy đầy đủ thông tin người chơi, luôn tắt mic, không hành động, không chat vào kênh chung. |
 | AC-ROOM-07 | Chủ phòng rời lobby → quyền chủ phòng chuyển cho người vào sớm nhất còn lại. Phòng `LOBBY` không hoạt động 2 giờ thì bị xoá (GAME_RULES §6). |
 | AC-ROOM-08 | Một người không thể ở hai phòng cùng lúc; vào phòng mới thì tự rời phòng cũ (ở lobby) hoặc bị hỏi xác nhận (khi đang chơi). |
+| AC-ROOM-10 | Phòng có mật khẩu: sai mật khẩu bị báo lỗi; sai 5 lần trong 30 s bị khoá 30 s; mật khẩu không bao giờ hiện trong link, API hay log. |
+| AC-ROOM-11 | Host chọn số lượng từng vai (Sói, Dân ≥ 1; vai độc nhất và Sói nguyền tối đa 1) và thời gian từng pha trong màn hình phân vai. |
+| AC-ROOM-12 | Có chat chữ: mọi người chat ở lobby; ban ngày chỉ người sống không bị câm; người chết và khán giả có kênh riêng. |
 | AC-ROOM-09 | Cùng một tài khoản mở 2 tab cùng phòng không tạo 2 người chơi; tab mới thay thế kết nối của tab cũ. |
 
 ## 3. Mời người chơi (INVITE)
@@ -64,8 +67,8 @@ Luật chi tiết: `GAME_RULES.md`; test case: `game-rules-test-cases.md`.
 | ID | Tiêu chí |
 |---|---|
 | AC-GAME-01 | Khi chủ phòng bắt đầu (≥ 8 người), mỗi người thấy **chỉ vai của mình** (sói thấy thêm đồng đội sói). Bộ vai theo GAME_RULES §1–§2 (Dân, Sói, Sói nguyền, Tiên tri, Bảo vệ, Phù thủy, Thợ săn, Pháp sư câm lặng). |
-| AC-GAME-01d | Người bị Pháp sư câm lặng: cả phòng thấy biểu tượng câm cạnh tên họ suốt ban ngày; họ không nói được (mic bị server tắt) và **không được bỏ phiếu**, nhưng vẫn nghe được. |
-| AC-GAME-01c | Host chọn cách chia vai ở lobby: **Tự động** (mặc định) hoặc **Tự lật thẻ**: trong 30 s mọi người thấy hàng thẻ úp, mỗi người lấy 1 thẻ và chỉ mình thấy vai; người khác thấy thẻ đã có người lấy. Ai bấm trước được trước. Hết giờ, hệ thống chia thẻ còn lại. |
+| AC-GAME-01d | Người bị Pháp sư câm lặng: cả phòng thấy biểu tượng câm cạnh tên họ suốt ban ngày; họ không nói được (mic bị server tắt) không chat, **không bỏ phiếu**, không dùng khả năng nào (kể cả Thợ săn bắn, host bỏ qua thảo luận); vẫn nghe, xem và rời phòng được. |
+| AC-GAME-01c | Host chọn cách chia vai ở lobby: **Tự lật thẻ** (mặc định) hoặc **Tự động**. Tự lật thẻ: trong 30 s mọi người thấy hàng thẻ úp, mỗi người lấy 1 thẻ và chỉ mình thấy vai; người khác thấy thẻ đã có người lấy. Ai bấm trước được trước. Hết giờ, hệ thống chia thẻ còn lại. |
 | AC-GAME-01b | Trước khi bắt đầu, host chọn quản trò: Tự động (mặc định), một người trong phòng, hoặc bốc thăm. Quản trò là người không nhận vai, thấy toàn bộ ván và có thể kết thúc sớm pha. Mọi người luôn nhận lời dẫn bằng chữ. |
 | AC-GAME-02 | Ván chạy theo state machine ở GAME_RULES §3: `ROLE_REVEAL → NIGHT → NIGHT_WITCH → DAY_ANNOUNCE → DAY_DISCUSSION → DAY_VOTE → VOTE_RESULT → NIGHT…` (+ `HUNTER_SHOT` khi Thợ săn chết) cho tới `ENDED`. Host (chế độ Tự động) hoặc quản trò có thể kết thúc thảo luận sớm. |
 | AC-GAME-03 | Mỗi phase có đồng hồ đếm ngược đồng bộ giữa mọi người (lệch ≤ 1 s); hết giờ server tự chuyển phase. |

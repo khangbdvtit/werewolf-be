@@ -96,7 +96,7 @@ type RoomSettings = {
   revealRoleOnDeath: boolean;    // mặc định true
   roleCounts: Partial<Record<Role, number>>;  // số thẻ từng vai (GAME_RULES §2). Gửi cả object khi sửa; vai không có = 0.
                                  // mặc định { WEREWOLF: 2, SEER: 1, BODYGUARD: 1, WITCH: 1, VILLAGER: 3 }
-  roleDealing: "AUTO" | "PICK";         // mặc định AUTO: hệ thống chia; PICK: người chơi tự lật thẻ (GAME_RULES §2.1)
+  roleDealing: "AUTO" | "PICK";         // mặc định PICK: người chơi tự lật thẻ trên lưới; AUTO: hệ thống chia (GAME_RULES §2.1)
   narrator: {
     mode: "AUTO" | "RANDOM" | "PLAYER";   // mặc định AUTO (hệ thống)
     playerId: string | null;             // bắt buộc khi mode = PLAYER, phải là thành viên

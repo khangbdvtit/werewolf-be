@@ -7,6 +7,7 @@ Thư mục này do QA sở hữu. Các file:
 | [README.md](README.md) | Chiến lược kiểm thử (file này) |
 | [acceptance-criteria.md](acceptance-criteria.md) | Tiêu chí nghiệm thu MVP theo tính năng |
 | [game-rules-test-cases.md](game-rules-test-cases.md) | Test case luật chơi: vai trò, bỏ phiếu, điều kiện thắng, mất kết nối |
+| [room-lobby-test-cases.md](room-lobby-test-cases.md) | Test case phòng, mật khẩu, số lượng vai, thời gian pha, chat, khán giả, lời dẫn, luồng màn hình và lưới thẻ |
 | [definition-of-done.md](definition-of-done.md) | Definition of Done + checklist review PR |
 
 ## 1. Nguyên tắc
