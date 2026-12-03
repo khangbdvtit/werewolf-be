@@ -89,6 +89,7 @@ type RoomSettings = {
   discussionSeconds: number;     // mặc định 120, 30–600
   voteSeconds: number;           // mặc định 45, 15–120
   revealRoleOnDeath: boolean;    // mặc định true
+  roleDealing: "AUTO" | "PICK";         // mặc định AUTO: hệ thống chia; PICK: người chơi tự lật thẻ (GAME_RULES §2.1)
   narrator: {
     mode: "AUTO" | "RANDOM" | "PLAYER";   // mặc định AUTO (hệ thống)
     playerId: string | null;             // bắt buộc khi mode = PLAYER, phải là thành viên
