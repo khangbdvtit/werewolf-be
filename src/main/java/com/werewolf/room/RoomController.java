@@ -1,0 +1,71 @@
+package com.werewolf.room;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+class RoomController {
+
+	record CreateRoomRequest(@Size(max = 40) String name, @Valid RoomSettings.Patch settings) {}
+
+	private final RoomService rooms;
+
+	RoomController(RoomService rooms) {
+		this.rooms = rooms;
+	}
+
+	@PostMapping("/api/v1/rooms")
+	@ResponseStatus(HttpStatus.CREATED)
+	RoomViews.RoomDetail create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody(required = false) CreateRoomRequest req) {
+		return req == null ? rooms.create(id(jwt), null, null) : rooms.create(id(jwt), req.name(), req.settings());
+	}
+
+	@GetMapping("/api/v1/rooms/lookup")
+	RoomViews.RoomSummary lookup(@RequestParam String q) {
+		return rooms.lookup(q);
+	}
+
+	@GetMapping("/api/v1/rooms/{code}")
+	Object get(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
+		return rooms.view(code, jwt == null ? null : id(jwt));
+	}
+
+	@PostMapping("/api/v1/rooms/{code}/join")
+	RoomViews.RoomDetail join(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
+		return rooms.join(code, id(jwt));
+	}
+
+	@PostMapping("/api/v1/rooms/{code}/leave")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void leave(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
+		rooms.leave(code, id(jwt));
+	}
+
+	@PatchMapping("/api/v1/rooms/{code}/settings")
+	RoomViews.RoomDetail updateSettings(@PathVariable String code, @AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestBody RoomSettings.Patch patch) {
+		return rooms.updateSettings(code, id(jwt), patch);
+	}
+
+	@GetMapping("/api/v1/me/room")
+	ResponseEntity<RoomViews.RoomDetail> myRoom(@AuthenticationPrincipal Jwt jwt) {
+		return rooms.currentRoom(id(jwt)).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+	}
+
+	private static UUID id(Jwt jwt) {
+		return UUID.fromString(jwt.getSubject());
+	}
+}

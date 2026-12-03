@@ -1,0 +1,117 @@
+package com.werewolf.room;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.werewolf.IntegrationTest;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+
+class RoomIntegrationTest extends IntegrationTest {
+
+	@Test
+	void createLookupAndView() {
+		var host = guest("Host A");
+		var room = body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), "{}"), 201);
+		String code = read(room, "$.code");
+		assertThat(code).matches("[0-9A-HJKMNP-TV-Z]{6}");
+		assertThat(read(room, "$.name").toString()).isEqualTo("Phòng của Host A");
+		assertThat(read(room, "$.inviteUrl").toString()).isEqualTo("http://localhost:5173/r/" + code);
+		assertThat(read(room, "$.settings.narrator.mode").toString()).isEqualTo("AUTO");
+		assertThat((Boolean) read(room, "$.players[0].isHost")).isTrue();
+
+		// ô tìm kiếm: mã viết thường hoặc link đều ra phòng, không cần đăng nhập
+		var byCode = body(call(HttpMethod.GET, "/api/v1/rooms/lookup?q=" + code.toLowerCase(), null, null), 200);
+		assertThat(read(byCode, "$.code").toString()).isEqualTo(code);
+		var byLink = body(call(HttpMethod.GET, "/api/v1/rooms/lookup?q=https://x.vn/r/" + code, null, null), 200);
+		assertThat(read(byLink, "$.playerCount").toString()).isEqualTo("1");
+		body(call(HttpMethod.GET, "/api/v1/rooms/lookup?q=hello", null, null), 400);
+		body(call(HttpMethod.GET, "/api/v1/rooms/lookup?q=ZZZZZZ", null, null), 404);
+
+		// người ngoài thấy tóm tắt, thành viên thấy chi tiết
+		var anon = body(call(HttpMethod.GET, "/api/v1/rooms/" + code, null, null), 200);
+		assertThat(anon).doesNotContain("players");
+		var member = body(call(HttpMethod.GET, "/api/v1/rooms/" + code, host.accessToken(), null), 200);
+		assertThat(member).contains("players");
+		assertThat(read(body(call(HttpMethod.GET, "/api/v1/me/room", host.accessToken(), null), 200), "$.code").toString())
+				.isEqualTo(code);
+	}
+
+	@Test
+	void joinIsIdempotentAndRespectsCapacity() {
+		var host = guest("Host B");
+		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(),
+				"{\"name\":\"Bàn 8\",\"settings\":{\"maxPlayers\":8}}"), 201), "$.code");
+		for (int i = 0; i < 7; i++) {
+			var p = guest("Player " + i);
+			body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", p.accessToken(), null), 200);
+			body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", p.accessToken(), null), 200);
+		}
+		var full = body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", guest("Late").accessToken(), null), 409);
+		assertThat(read(full, "$.code").toString()).isEqualTo("ROOM_FULL");
+		var detail = body(call(HttpMethod.GET, "/api/v1/rooms/" + code, host.accessToken(), null), 200);
+		assertThat(read(detail, "$.playerCount").toString()).isEqualTo("8");
+	}
+
+	@Test
+	void hostLeavingTransfersHostAndResetsNarrator() {
+		var host = guest("Host C");
+		var other = guest("Other C");
+		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), null), 201), "$.code");
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", other.accessToken(), null), 200);
+
+		// host chọn chính mình làm quản trò, rồi rời phòng
+		body(call(HttpMethod.PATCH, "/api/v1/rooms/" + code + "/settings", host.accessToken(),
+				"{\"narrator\":{\"mode\":\"PLAYER\",\"playerId\":\"" + host.userId() + "\"}}"), 200);
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/leave", host.accessToken(), null), 204);
+
+		var detail = body(call(HttpMethod.GET, "/api/v1/rooms/" + code, other.accessToken(), null), 200);
+		assertThat(read(detail, "$.hostId").toString()).isEqualTo(other.userId());
+		assertThat(read(detail, "$.settings.narrator.mode").toString()).isEqualTo("AUTO");
+		body(call(HttpMethod.GET, "/api/v1/me/room", host.accessToken(), null), 204);
+
+		// người cuối rời → phòng đóng
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/leave", other.accessToken(), null), 204);
+		body(call(HttpMethod.GET, "/api/v1/rooms/" + code, null, null), 404);
+	}
+
+	@Test
+	void settingsRulesAndHostOnly() {
+		var host = guest("Host D");
+		var other = guest("Other D");
+		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), null), 201), "$.code");
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", other.accessToken(), null), 200);
+
+		var forbidden = body(call(HttpMethod.PATCH, "/api/v1/rooms/" + code + "/settings", other.accessToken(),
+				"{\"voteSeconds\":30}"), 403);
+		assertThat(read(forbidden, "$.code").toString()).isEqualTo("FORBIDDEN");
+
+		var outOfRange = body(call(HttpMethod.PATCH, "/api/v1/rooms/" + code + "/settings", host.accessToken(),
+				"{\"maxPlayers\":21}"), 400);
+		List<String> fields = read(outOfRange, "$.errors[*].field");
+		assertThat(fields).containsExactly("maxPlayers");
+
+		body(call(HttpMethod.PATCH, "/api/v1/rooms/" + code + "/settings", host.accessToken(),
+				"{\"narrator\":{\"mode\":\"PLAYER\",\"playerId\":\"00000000-0000-0000-0000-000000000000\"}}"), 400);
+
+		var ok = body(call(HttpMethod.PATCH, "/api/v1/rooms/" + code + "/settings", host.accessToken(),
+				"{\"voteSeconds\":30,\"narrator\":{\"mode\":\"RANDOM\",\"playerId\":\"" + other.userId() + "\"}}"), 200);
+		assertThat(read(ok, "$.settings.voteSeconds").toString()).isEqualTo("30");
+		assertThat(read(ok, "$.settings.narrator.mode").toString()).isEqualTo("RANDOM");
+		assertThat((Object) read(ok, "$.settings.narrator.playerId")).isNull();
+		assertThat(read(ok, "$.settings.nightSeconds").toString()).isEqualTo("60");
+	}
+
+	@Test
+	void joiningAnotherRoomLeavesThePreviousLobby() {
+		var a = guest("Hopper");
+		String first = read(body(call(HttpMethod.POST, "/api/v1/rooms", a.accessToken(), null), 201), "$.code");
+		var b = guest("Owner");
+		String second = read(body(call(HttpMethod.POST, "/api/v1/rooms", b.accessToken(), null), 201), "$.code");
+
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + second + "/join", a.accessToken(), null), 200);
+		body(call(HttpMethod.GET, "/api/v1/rooms/" + first, null, null), 404); // phòng cũ trống nên đã đóng
+		assertThat(read(body(call(HttpMethod.GET, "/api/v1/me/room", a.accessToken(), null), 200), "$.code").toString())
+				.isEqualTo(second);
+	}
+}
