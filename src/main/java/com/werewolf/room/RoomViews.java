@@ -19,6 +19,8 @@ final class RoomViews {
 
 	record ChatMessage(UUID id, UUID fromId, String text) {}
 
+	record ReturnedToLobby(RoomDetail room) {}
+
 	/** Payload của ROOM_SNAPSHOT; {@code game} null cho tới khi có game engine. */
 	record RoomSnapshot(RoomDetail room, long publicSeq, Object game) {}
 

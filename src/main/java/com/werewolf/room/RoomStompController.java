@@ -28,13 +28,14 @@ class RoomStompController {
 		var userId = UUID.fromString(principal.getName());
 		var snapshot = rooms.snapshot(code, userId);
 		events.toUser(userId, snapshot.room().code(), "ROOM_SNAPSHOT", snapshot);
+		rooms.afterSync(snapshot.room().code(), userId);
 	}
 
-	record ChatRequest(String text) {}
+	record ChatRequest(String text, String channel) {}
 
 	@MessageMapping("/rooms/{code}/chat")
 	void chat(@DestinationVariable String code, ChatRequest req, Principal principal) {
-		rooms.chat(code, UUID.fromString(principal.getName()), req == null ? null : req.text());
+		rooms.chat(code, UUID.fromString(principal.getName()), req == null ? null : req.text(), req == null ? null : req.channel());
 	}
 
 	@MessageExceptionHandler(ApiException.class)

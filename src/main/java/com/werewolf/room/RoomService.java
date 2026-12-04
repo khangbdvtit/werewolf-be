@@ -15,12 +15,10 @@ import com.werewolf.room.RoomViews.RoomSummary;
 import com.werewolf.room.RoomViews.SettingsUpdated;
 import com.werewolf.user.UserService;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -38,17 +36,19 @@ public class RoomService {
 	private static final int CHAT_MAX = 200;
 	private static final BCryptPasswordEncoder BCRYPT = new BCryptPasswordEncoder();
 
-	// shortcut: lock trong JVM, chỉ đúng với 1 instance BE; cần lock phân tán khi scale ngang (ADR-0003)
-	private final Map<String, ReentrantLock> locks = new ConcurrentHashMap<>();
-
 	private final RoomStore store;
 	private final UserService users;
 	private final EventSender events;
 	private final PresenceTracker presence;
 	private final String feBaseUrl;
+	private final RoomLocks locks;
+	private final GameHooks game;
 
-	RoomService(RoomStore store, UserService users, EventSender events, PresenceTracker presence, AppProperties props) {
+	RoomService(RoomStore store, UserService users, EventSender events, PresenceTracker presence, AppProperties props,
+			RoomLocks locks, @Lazy GameHooks game) {
 		this.store = store;
+		this.locks = locks;
+		this.game = game;
 		this.users = users;
 		this.events = events;
 		this.presence = presence;
@@ -126,11 +126,12 @@ public class RoomService {
 				store.clearRoomOf(userId, code);
 				return null;
 			}
+			boolean wasPlayer = !room.member(userId).orElseThrow().spectator();
 			room.getMembers().removeIf(m -> m.userId().equals(userId));
 			store.clearRoomOf(userId, code);
 			if (room.getMembers().isEmpty()) {
 				store.delete(code);
-				locks.remove(code);
+				if (room.getStatus() == Room.Status.IN_GAME) game.onRoomClosed(code);
 				return null;
 			}
 			UUID newHost = null;
@@ -147,6 +148,7 @@ public class RoomService {
 			store.save(room);
 			events.toRoom(code, leftSeq, "PLAYER_LEFT", new PlayerLeft(userId, newHost));
 			if (narratorReset) events.toRoom(code, settingsSeq, "SETTINGS_UPDATED", new SettingsUpdated(room.getSettings()));
+			if (wasPlayer && room.getStatus() == Room.Status.IN_GAME) game.onLeave(code, userId);
 			return null;
 		});
 	}
@@ -167,8 +169,8 @@ public class RoomService {
 		});
 	}
 
-	/** Chat chữ (GAME_RULES §4.1). shortcut: chỉ mở ở LOBBY, luật chat trong ván làm cùng game engine. */
-	void chat(String rawCode, UUID userId, String rawText) {
+	/** Chat chữ (GAME_RULES §4.1): ở LOBBY xử lý tại đây, trong ván giao cho game. */
+	void chat(String rawCode, UUID userId, String rawText, String channel) {
 		var text = rawText == null ? "" : rawText.strip();
 		if (text.isEmpty() || text.length() > CHAT_MAX) {
 			throw ApiException.badRequest("Chat text must be 1-" + CHAT_MAX + " characters");
@@ -176,9 +178,13 @@ public class RoomService {
 		var code = code(rawCode);
 		locked(code, () -> {
 			var room = load(code);
-			if (!room.isMember(userId) || room.getStatus() != Room.Status.LOBBY) {
-				throw ApiException.forbidden("CHAT_NOT_ALLOWED", "You cannot chat now");
+			var member = room.member(userId)
+					.orElseThrow(() -> ApiException.forbidden("CHAT_NOT_ALLOWED", "You cannot chat now"));
+			if (room.getStatus() == Room.Status.IN_GAME) {
+				game.chat(code, userId, text, channel, member.spectator());
+				return null;
 			}
+			if ("SPECTATOR".equals(channel)) throw ApiException.forbidden("CHAT_NOT_ALLOWED", "No spectator channel in the lobby");
 			var seq = room.nextSeq();
 			store.save(room);
 			events.toRoom(code, seq, "CHAT_MESSAGE", new RoomViews.ChatMessage(UUID.randomUUID(), userId, text));
@@ -188,9 +194,18 @@ public class RoomService {
 
 	/** Trả lời {@code /app/rooms/{code}/sync}. */
 	RoomSnapshot snapshot(String rawCode, UUID userId) {
-		var room = load(code(rawCode));
-		if (!room.isMember(userId)) throw ApiException.forbidden("Not a member of this room");
-		return new RoomSnapshot(detail(room), room.getPublicSeq(), null);
+		var code = code(rawCode);
+		return locked(code, () -> {
+			var room = load(code);
+			var member = room.member(userId).orElseThrow(() -> ApiException.forbidden("Not a member of this room"));
+			var gameView = room.getStatus() == Room.Status.IN_GAME ? game.snapshot(code, userId, member.spectator()) : null;
+			return new RoomSnapshot(detail(room), room.getPublicSeq(), gameView);
+		});
+	}
+
+	void afterSync(String code, UUID userId) {
+		locks.run(code, () -> store.find(code).filter(r -> r.getStatus() == Room.Status.IN_GAME)
+				.flatMap(r -> r.member(userId)).ifPresent(m -> game.afterSync(code, userId, m.spectator())));
 	}
 
 	boolean isMember(String code, UUID userId) {
@@ -264,13 +279,71 @@ public class RoomService {
 	}
 
 	private <T> T locked(String code, Supplier<T> action) {
-		var lock = locks.computeIfAbsent(code, k -> new ReentrantLock());
-		lock.lock();
-		try {
-			return action.get();
-		} finally {
-			lock.unlock();
-		}
+		return locks.withLock(code, action);
+	}
+
+	// ---- Cho game (gọi khi đang giữ lock của phòng) ----
+
+	public record StartMember(UUID id, String displayName) {}
+
+	public record StartInfo(UUID hostId, java.util.List<StartMember> members, RoomSettings settings) {}
+
+	/** Kiểm tra host + LOBBY, trả thành viên (không gồm khán giả) theo thứ tự vào phòng. */
+	public StartInfo prepareStart(String rawCode, UUID userId) {
+		var room = load(code(rawCode));
+		if (!userId.equals(room.getHostId())) throw ApiException.forbidden("Only the host can start the game");
+		if (room.getStatus() != Room.Status.LOBBY) throw ApiException.conflict("GAME_IN_PROGRESS", "A game is running");
+		var members = room.getMembers().stream().filter(m -> !m.spectator())
+				.map(m -> new StartMember(m.userId(), m.displayName())).toList();
+		return new StartInfo(room.getHostId(), members, room.getSettings());
+	}
+
+	public void markInGame(String code) {
+		var room = load(code);
+		room.setStatus(Room.Status.IN_GAME);
+		store.save(room);
+	}
+
+	/** Ván xong: phòng về LOBBY, khán giả thành thành viên nếu còn chỗ (theo thứ tự vào). */
+	public void returnToLobby(String code) {
+		store.find(code).ifPresent(room -> {
+			room.setStatus(Room.Status.LOBBY);
+			var players = room.playerCount();
+			var max = room.getSettings().maxPlayers();
+			var members = room.getMembers();
+			for (int i = 0; i < members.size(); i++) {
+				var m = members.get(i);
+				if (m.spectator() && players < max) {
+					members.set(i, new Room.Member(m.userId(), m.displayName(), m.avatarUrl(), m.joinedAt(), false));
+					players++;
+				}
+			}
+			var narrator = room.getSettings().narrator();
+			if (narrator.mode() == NarratorMode.PLAYER && !room.isMember(narrator.playerId())) {
+				room.setSettings(room.getSettings().withNarrator(Narrator.AUTO));
+			}
+			var seq = room.nextSeq();
+			store.save(room);
+			events.toRoom(code, seq, "RETURNED_TO_LOBBY", new RoomViews.ReturnedToLobby(detail(room)));
+		});
+	}
+
+	/** Sự kiện công khai có seq của phòng. */
+	public void publish(String code, String type, Object payload) {
+		if (!locks.isHeld(code)) throw new IllegalStateException("publish requires the room lock");
+		var room = load(code);
+		var seq = room.nextSeq();
+		store.save(room);
+		events.toRoom(code, seq, type, payload);
+	}
+
+	public java.util.List<UUID> spectatorIds(String code) {
+		return store.find(code).map(r -> r.getMembers().stream().filter(Room.Member::spectator).map(Room.Member::userId).toList())
+				.orElse(java.util.List.of());
+	}
+
+	boolean isSpectator(String code, UUID userId) {
+		return store.find(code).flatMap(r -> r.member(userId)).map(Room.Member::spectator).orElse(false);
 	}
 
 	private RoomSummary summary(Room r) {
