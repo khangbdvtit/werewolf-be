@@ -3,6 +3,7 @@ package com.werewolf.game;
 import static com.werewolf.room.Role.BODYGUARD;
 import static com.werewolf.room.Role.CURSED_WOLF;
 import static com.werewolf.room.Role.HUNTER;
+import static com.werewolf.room.Role.MINION;
 import static com.werewolf.room.Role.SEER;
 import static com.werewolf.room.Role.SILENCER;
 import static com.werewolf.room.Role.VILLAGER;
@@ -268,6 +269,31 @@ class GameEngineTest {
 		advance(g); // NIGHT → DAY_ANNOUNCE (không có Phù thủy)
 		advance(g);
 		assertThat(g.getWinner()).isEqualTo("WEREWOLVES");
+	}
+
+	@Test
+	void minionKnowsWolvesSeesAsVillagerAndCountsAsVillagerForParity() {
+		Role[] roles = {WEREWOLF, WEREWOLF, MINION, SEER, VILLAGER, VILLAGER, VILLAGER, VILLAGER};
+		// PICK + gán sẵn vai để ROLE_REVEAL gửi đúng các vai này
+		var g = newGame(RoleDealing.PICK, roles);
+		for (int i = 0; i < roles.length; i++) g.getPlayers().get(i).setRole(roles[i]);
+		advance(g); // ROLE_PICK → ROLE_REVEAL
+		advance(g); // → NIGHT
+		var assigned = events("ROLE_ASSIGNED").stream().filter(o -> o.users().equals(List.of(p(2)))).toList().getLast();
+		assertThat(((GameEngine.RoleAssigned) assigned.payload()).teammates()).containsExactlyInAnyOrder(p(0), p(1));
+		var wolfAssigned = events("ROLE_ASSIGNED").stream().filter(o -> o.users().equals(List.of(p(0)))).toList().getLast();
+		assertThat(((GameEngine.RoleAssigned) wolfAssigned.payload()).teammates()).containsExactly(p(1));
+		assertThatThrownBy(() -> act(g, 2, "NIGHT_TARGET", p(4))).hasFieldOrPropertyWithValue("code", "ACTION_NOT_ALLOWED");
+
+		act(g, 3, "NIGHT_TARGET", p(2)); // Tiên tri soi Kẻ phản bội
+		advance(g);
+		assertThat(((GameState.SeerCheck) events("SEER_RESULT").getFirst().payload()).isWerewolf()).isFalse();
+
+		// 2 Sói vs 1 Dân + Kẻ phản bội → Sói thắng; 2 Sói vs 2 Dân + Kẻ phản bội → chưa
+		List.of(4, 5, 6).forEach(i -> g.player(p(i)).orElseThrow().setAlive(false));
+		assertThat(GameEngine.winner(g)).isNull();
+		g.player(p(3)).orElseThrow().setAlive(false);
+		assertThat(GameEngine.winner(g)).isEqualTo("WEREWOLVES");
 	}
 
 	@Test

@@ -20,10 +20,11 @@ Các luật còn lại nằm ở §1–§5; mục này chỉ giữ những gì k
 | Pháp sư câm lặng (`SILENCER`) | Dân | Mỗi đêm chọn 1 người (không phải mình) để **câm**: suốt ban ngày hôm sau (từ `DAY_ANNOUNCE` tới hết `VOTE_RESULT`) người đó **không làm được gì** (Kam chốt 03/12): bị server tắt mic, không chat (mọi kênh), không bỏ phiếu, không dùng khả năng nào trong ngày đó (vd. Thợ săn bị treo trong ngày đó thì không được bắn; host bị câm không bấm được `SKIP_DISCUSSION`). Vẫn nghe, xem và được rời phòng. Cả phòng thấy ai bị câm trong `NIGHT_RESULT`. Không câm cùng một người 2 đêm liên tiếp (chỉ so với mục tiêu của **đêm ngay trước**; đêm trước bỏ lượt thì không có giới hạn nào). Không ảnh hưởng kênh Sói ban đêm. Pháp sư chết trong đêm thì lời câm đêm đó vẫn có hiệu lực. |
 | Bảo vệ (`BODYGUARD`) | Dân | Mỗi đêm bảo vệ 1 người (có thể là mình) khỏi bị Sói giết. Không bảo vệ cùng một người 2 đêm liên tiếp (chỉ so với đêm ngay trước, giống Pháp sư). Không chặn được bình độc của Phù thủy. |
 | Phù thủy (`WITCH`) | Dân | Có **1 bình cứu** và **1 bình độc** cho cả ván. Mỗi đêm, sau khi bầy Sói chốt, được biết ai bị cắn và có thể: dùng bình cứu cho người đó, và/hoặc dùng bình độc giết 1 người bất kỳ. Dùng được cả hai trong cùng một đêm. **Được tự cứu mình.** Phù thủy luôn thấy mục tiêu của bầy Sói, kể cả khi người đó đã được Bảo vệ (không biết việc bảo vệ); dùng bình cứu là **mất bình**, dù người đó vốn đã an toàn. |
+| Kẻ phản bội (`MINION`) | Sói | Không có hành động đêm. Khi vào `ROLE_REVEAL` ("đêm đầu") được biết danh sách Sói; sau đó không thức dậy nữa, không vào kênh Sói, không biết người bị nguyền về sau. Sói **không** biết ai là Kẻ phản bội. Tiên tri soi ra **không phải Sói**. Khi đếm thắng thua được tính như **Dân** (§3.3), nhưng thắng/thua cùng phe Sói. Sói cắn được Kẻ phản bội. |
 | Thợ săn (`HUNTER`) | Dân | Khi chết (bị cắn, bị treo, hoặc trúng độc), được **bắn 1 người** còn sống, người đó chết ngay. Không chọn trong thời gian cho phép = không bắn. Bị nguyền thành Sói thì mất khả năng này. |
 | Dân (`VILLAGER`) | Dân | Không có. |
 
-Phe Sói = `WEREWOLF` + `CURSED_WOLF` (kể cả người bị nguyền). Mọi chỗ "số Sói" trong tài liệu này đều đếm cả phe Sói.
+"Số Sói" trong tài liệu này = `WEREWOLF` + `CURSED_WOLF` (kể cả người bị nguyền), **không** gồm Kẻ phản bội. Phe thắng khi Sói thắng = các Sói + Kẻ phản bội.
 
 ### 1.1 Quản trò (narrator)
 
@@ -48,7 +49,7 @@ Host đặt số lượng từng vai trong LOBBY (`settings.roleCounts`, Kam ch�
 | Sói (`WEREWOLF`) | 1 | không giới hạn |
 | Dân (`VILLAGER`) | 1 | không giới hạn |
 | Sói nguyền (`CURSED_WOLF`) | 0 | 1 (tính riêng, không nằm trong số Sói) |
-| Tiên tri, Bảo vệ, Phù thủy, Thợ săn, Pháp sư câm lặng | 0 | 1 mỗi vai |
+| Tiên tri, Bảo vệ, Phù thủy, Thợ săn, Pháp sư câm lặng, Kẻ phản bội | 0 | 1 mỗi vai |
 
 Ràng buộc kiểm tra mỗi lần host lưu:
 - Tổng số thẻ ≤ `maxPlayers`.
@@ -128,7 +129,7 @@ Không chọn trước khi hết giờ = bỏ lượt.
 ### 3.3 Điều kiện thắng (kiểm tra vào **cuối mỗi pha**)
 Điều kiện được xét khi một pha kết thúc, trước khi sang pha tiếp theo. Trên thực tế chỉ có thể đổi sau `DAY_ANNOUNCE` (đã áp cái chết ban đêm), sau `VOTE_RESULT`, hoặc khi có người rời phòng (xét ở cuối pha đang chạy).
 - Không còn sói sống → **Dân thắng**.
-- Số sói sống ≥ số người sống không phải sói → **Sói thắng**.
+- Số sói sống ≥ số người sống không phải sói → **Sói thắng**. Kẻ phản bội nằm trong "người không phải sói": ví dụ còn 4 Dân + Kẻ phản bội thì cần 5 Sói sống. Hết Sói thì Dân thắng dù Kẻ phản bội còn sống.
 
 ## 4. Người chết, rời phòng, mất kết nối
 - Người chết: ở lại xem, **luôn bị tắt mic**, không hành động, không bầu. Nghe được âm thanh ban ngày; ban đêm không nghe gì.

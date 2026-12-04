@@ -104,7 +104,7 @@ type RoomSettings = {
   };
 };
 
-type Role = "WEREWOLF" | "CURSED_WOLF" | "SEER" | "BODYGUARD" | "WITCH" | "HUNTER" | "SILENCER" | "VILLAGER";
+type Role = "WEREWOLF" | "CURSED_WOLF" | "SEER" | "BODYGUARD" | "WITCH" | "HUNTER" | "SILENCER" | "MINION" | "VILLAGER";
 ```
 
 ## Auth

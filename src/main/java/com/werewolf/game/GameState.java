@@ -69,6 +69,8 @@ class GameState {
 	private UUID silencerLast;
 	private UUID silencedToday;
 	private List<SeerCheck> seerHistory = new ArrayList<>();
+	/** Danh sách Sói Kẻ phản bội được biết lúc ROLE_REVEAL; không cập nhật về sau. */
+	private List<UUID> minionKnows = new ArrayList<>();
 
 	// DAY_VOTE
 	private Map<UUID, UUID> votes = new HashMap<>();

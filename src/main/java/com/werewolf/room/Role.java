@@ -9,6 +9,8 @@ public enum Role {
 	WITCH(0, 1, false),
 	HUNTER(0, 1, false),
 	SILENCER(0, 1, false),
+	/** Phe Sói khi tính thắng, nhưng Tiên tri và phép đếm thắng thua coi như Dân (wolfSide = false). */
+	MINION(0, 1, false),
 	VILLAGER(1, Integer.MAX_VALUE, false);
 
 	public final int min;

@@ -322,6 +322,7 @@ final class GameEngine {
 				out.pub("PLAYER_DIED", new PlayerDied(p.getId(), p.getRevealedRole(), "LEFT", null));
 			}
 		}
+		g.setMinionKnows(g.aliveWolves());
 		sendRoles(g, g.getPlayers(), out);
 		out.narrate("ROLES_REVEALED", "Mọi người đã có vai. Hãy giữ bí mật!", Map.of());
 	}
@@ -331,7 +332,8 @@ final class GameEngine {
 		var wolves = g.aliveWolves();
 		for (var p : to) {
 			if (!p.isAlive()) continue;
-			var mates = p.getRole().wolfSide ? wolves.stream().filter(w -> !w.equals(p.getId())).toList() : null;
+			var mates = p.getRole().wolfSide ? wolves.stream().filter(w -> !w.equals(p.getId())).toList()
+					: p.getRole() == Role.MINION ? g.getMinionKnows() : null;
 			out.user(p.getId(), "ROLE_ASSIGNED", new RoleAssigned(p.getRole(), mates));
 		}
 	}
@@ -551,6 +553,7 @@ final class GameEngine {
 		if (g.getPhase() == Phase.NIGHT && g.getNightActed().contains(userId)) mine.put("currentChoice", g.getNightChoices().get(userId));
 		if (g.getPhase() == Phase.DAY_VOTE && g.getVoted().contains(userId)) mine.put("currentChoice", g.getVotes().get(userId));
 		me.filter(p -> p.getRole() == Role.SEER).ifPresent(p -> mine.put("seerHistory", g.getSeerHistory()));
+		me.filter(p -> p.getRole() == Role.MINION && g.getPhase() != Phase.ROLE_PICK).ifPresent(p -> mine.put("teammates", g.getMinionKnows()));
 		if (g.getPhase() == Phase.ROLE_PICK) {
 			var cards = new ArrayList<CardView>();
 			for (int i = 0; i < g.getDeck().size(); i++) {

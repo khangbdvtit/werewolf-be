@@ -86,7 +86,7 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 
 | type | payload | Gửi cho |
 |---|---|---|
-| `ROLE_ASSIGNED` | `{ role, teammates?: string[] }` | Lúc nhận thẻ: chỉ có `role`. Đầu `ROLE_REVEAL`: gửi lại cho mọi người, phe Sói có `teammates`. Người bị nguyền nhận lại khi đổi vai (GAME_RULES §2.2) |
+| `ROLE_ASSIGNED` | `{ role, teammates?: string[] }` | Lúc nhận thẻ: chỉ có `role`. Đầu `ROLE_REVEAL`: gửi lại cho mọi người, phe Sói có `teammates`. Người bị nguyền nhận lại khi đổi vai (GAME_RULES §2.2). Kẻ phản bội: `teammates` = các Sói (chỉ nhận lúc `ROLE_REVEAL`, không cập nhật sau) |
 | `NIGHT_ACTION_REQUIRED` | `{ role, candidates: string[], endsAt, constraints? }` | Người có hành động đêm. Bảo vệ: `constraints.cannotProtect`. Pháp sư: `constraints.cannotSilence`. Phù thủy (bước `NIGHT_WITCH`): `constraints.bittenId` (mục tiêu của bầy Sói, kể cả khi đã được Bảo vệ; `null` nếu bầy không chọn được ai), `constraints.potions` |
 | `WOLF_TARGETS` | `{ choices: [{wolfId, targetId}] }` | Các sói, mỗi khi một sói đổi mục tiêu |
 | `WOLF_CHAT` | `{ id, fromId, text }` | Các Sói còn sống, quản trò là người, khán giả (ban đêm) |
@@ -117,6 +117,6 @@ type RoomSnapshot = {
 ## Kiểu enum
 
 ```ts
-type Role  = "WEREWOLF" | "CURSED_WOLF" | "SEER" | "BODYGUARD" | "WITCH" | "HUNTER" | "SILENCER" | "VILLAGER";
+type Role  = "WEREWOLF" | "CURSED_WOLF" | "SEER" | "BODYGUARD" | "WITCH" | "HUNTER" | "SILENCER" | "MINION" | "VILLAGER";
 type Phase = "ROLE_PICK" | "ROLE_REVEAL" | "NIGHT" | "NIGHT_WITCH" | "HUNTER_SHOT" | "DAY_ANNOUNCE" | "DAY_DISCUSSION" | "DAY_VOTE" | "VOTE_RESULT" | "ENDED";
 ```
