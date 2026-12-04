@@ -170,7 +170,7 @@ Gửi qua STOMP `/app/rooms/{code}/chat`, tối đa 200 ký tự, phát cho cả
 | Ban ngày (`DAY_*`, `VOTE_RESULT`) | Người chơi còn sống và **không bị câm**, quản trò là người. Kênh `SPECTATOR`: khán giả, người chết, quản trò là người (người bị câm cũng không chat kênh này) |
 | Ban đêm và các pha còn lại | Không ai (Sói dùng `WOLF_CHAT` riêng) |
 
-Trong ván, người chết và khán giả đọc được chat chung nhưng không gửi vào đó. Họ có **kênh chat khán giả** riêng (`channel: "SPECTATOR"`), chỉ người chết, khán giả và quản trò là người đọc được, người chơi còn sống không thấy. Gửi khi không được phép → lỗi `CHAT_NOT_ALLOWED`.
+Trong ván, người chết và khán giả đọc được chat chung nhưng không gửi vào đó. Họ có **kênh chat khán giả** riêng (`channel: "SPECTATOR"`, dùng được ở mọi pha), chỉ người chết, khán giả và quản trò là người đọc được, người chơi còn sống không thấy. Gửi khi không được phép → lỗi `CHAT_NOT_ALLOWED`.
 
 ### 4.2 Khán giả
 
@@ -196,8 +196,8 @@ Hiện thực: kênh chung `room-{code}` + kênh Sói `room-{code}-wolves`, quy�
 
 ```
 room:{code}            STRING json Room { code, name, hostId, status, settings, members[{userId, displayName, avatarUrl, joinedAt}], publicSeq, createdAt } — thứ tự members = thứ tự vào, dùng để chuyển host
-game:{code}            STRING json GameState { gameId, phase, day, endsAt, version, players[{id, seat, role, alive, status}], nightChoices, votes, bodyguardLastProtected, silencerLastTarget, silencedToday, witchPotions{heal, poison}, curseUsed, publicSeq }
+game:{code}            STRING json GameState (game/GameState.java): phase, day, endsAt, version, players[{id, seat, role, alive, left, revealedRole}], deck/cardOwners, nightChoices, votes, bodyguardLast, silencerLast, silencedToday, healUsed/poisonUsed, curseUsed, hunterQueue, winner
 user:{id}:room         STRING code — đảm bảo mỗi user một phòng
 pwfail:{code}:{userId} STRING số lần sai mật khẩu, TTL 30s
 ```
-TTL: phòng `LOBBY` không hoạt động 2 giờ thì xoá. Khi `ENDED`, ghi `games` + `game_players` vào Postgres.
+TTL: phòng `LOBBY` không hoạt động 2 giờ thì xoá. Lưu lịch sử ván vào Postgres: để sau (Kam).

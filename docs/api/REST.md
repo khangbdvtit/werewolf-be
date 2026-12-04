@@ -14,7 +14,8 @@ Cột **Có** trong mục lục: ✅ đã hiện thực ở BE, ⏳ chưa.
 | `PATCH /me` | ⏳ |
 | (sprint 2) tên phòng bắt buộc, mật khẩu, `roleCounts`, khán giả, ảnh mặc định, chat LOBBY | ✅ |
 | `POST /rooms`, `GET /rooms/lookup`, `GET /rooms/{code}`, `POST /rooms/{code}/join`, `POST /rooms/{code}/leave`, `PATCH /rooms/{code}/settings` | ✅ |
-| `POST /rooms/{code}/kick`, `POST /rooms/{code}/start`, `POST /rooms/{code}/rtc-token` | ⏳ |
+| `POST /rooms/{code}/start` | ✅ |
+| `POST /rooms/{code}/kick`, `POST /rooms/{code}/rtc-token` | ⏳ |
 
 ## Lỗi
 
@@ -162,7 +163,7 @@ Body `Partial<RoomSettings>` (với `narrator` phải gửi cả object) → `20
 ### `POST /rooms/{code}/kick` ⏳ (host, chỉ khi `LOBBY`)
 Body `{ "userId": "..." }` → `204`.
 
-### `POST /rooms/{code}/start` ⏳ (host)
+### `POST /rooms/{code}/start` (host)
 → `202`. Kết quả đến qua WebSocket (`GAME_STARTED`). Lỗi: `NOT_ENOUGH_PLAYERS` (< 8 người chơi, không tính quản trò là người), `ROLE_COUNT_MISMATCH`, `GAME_IN_PROGRESS`.
 > Bắt đầu ván qua REST để có mã lỗi đồng bộ; mọi hành động *trong* ván đi qua STOMP.
 

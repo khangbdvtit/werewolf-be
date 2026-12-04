@@ -1,6 +1,6 @@
 # WebSocket (STOMP) contract — v1
 
-Đã hiện thực ở BE (sprint 1): kết nối + xác thực, kiểm tra quyền subscribe, `sync` → `ROOM_SNAPSHOT` (phần `room`, `game = null`), sự kiện lobby `PLAYER_JOINED`, `PLAYER_LEFT`, `PLAYER_CONNECTION`, `SETTINGS_UPDATED`. Các sự kiện/hành động trong ván: ⏳.
+Đã hiện thực ở BE (sprint 3): toàn bộ sự kiện và hành động trong tài liệu này, **trừ** quyền mic trên LiveKit (`rtc`, ⏳). Tới khi có `rtc`, FE tự tắt mic theo pha/câm như một biện pháp tạm.
 
 ## Kết nối
 
@@ -73,11 +73,13 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | `PHASE_CHANGED` | `{ phase, day, endsAt }` | Mỗi lần đổi pha (xem GAME_RULES.md) |
 | `NIGHT_RESULT` | `{ day, deaths: [{playerId, role?}], silencedId: string \| null }` | Sáng ra; `deaths` rỗng nếu không ai chết. `role` có nếu `revealRoleOnDeath`. `silencedId`: người bị Pháp sư câm suốt ban ngày này (FE hiện biểu tượng câm) |
 | `VOTE_PROGRESS` | `{ votedCount, aliveCount }` (`aliveCount` = số người được bầu: còn sống và không bị câm) | Mỗi khi có người bỏ phiếu (không lộ ai bầu ai) |
-| `VOTE_RESULT` | `{ day, tally: [{targetId, votes, voterIds}], eliminated: {playerId, role?} | null }` | Hết giờ bỏ phiếu. Phiếu công khai sau khi chốt |
+| `VOTE_RESULT` | `{ day, tally: [{targetId, votes, voterIds}], blank: number, eliminated: {playerId, role?} | null }` | Hết giờ bỏ phiếu. Phiếu công khai sau khi chốt |
 | `CHAT_MESSAGE` | `{ id, fromId, text }` | Tin chat chung (không lưu lịch sử). ✅ |
 | `NARRATOR_MESSAGE` | `{ id, text, key, params }` | Lời dẫn bằng chữ của hệ thống, ở mọi chế độ quản trò. `key` + `params` để FE tự dịch/định dạng (vd. `key: "NIGHT_FALLS"`, `params: {day: 2}`); `text` là bản tiếng Việt sẵn dùng. FE hiện kiểu gõ từng ký tự trong dòng dưới danh sách thẻ; tin mới đến khi tin cũ chưa gõ xong thì hiện hết tin cũ ngay rồi gõ tin mới |
 | `ROLE_PICK_STARTED` | `{ cardCount, endsAt }` | Chế độ `PICK`: hiện hàng thẻ úp |
 | `CARD_PICKED` | `{ index, playerId, auto: boolean }` | Chế độ `PICK`: thẻ `index` đã có người lấy (không lộ vai). `auto = true` khi hệ thống chia lúc hết giờ. Người lấy nhận `ROLE_ASSIGNED` riêng. Thứ tự sự kiện theo `seq` là thứ tự server chấp nhận |
+| `PLAYER_DIED` | `{ playerId, role?, cause: "LEFT" \| "SHOT", by: string \| null }` | Chết ngoài đêm/bỏ phiếu: rời phòng giữa ván, hoặc bị Thợ săn bắn (`by` = Thợ săn). `role` có nếu `revealRoleOnDeath` |
+| `RETURNED_TO_LOBBY` | `{ room: RoomDetail }` | Hết pha `ENDED` (15s hoặc quản trò bấm `ADVANCE_PHASE`): phòng về LOBBY, khán giả thành thành viên nếu còn chỗ. FE thay state phòng bằng `room` |
 | `GAME_ENDED` | `{ winner: "VILLAGERS" | "WEREWOLVES", roles: [{playerId, role, alive}] }` | Kết thúc ván, lộ toàn bộ vai |
 
 ## Sự kiện riêng — `/user/queue/events`
@@ -87,12 +89,12 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | `ROLE_ASSIGNED` | `{ role, teammates?: string[] }` | Lúc nhận thẻ: chỉ có `role`. Đầu `ROLE_REVEAL`: gửi lại cho mọi người, phe Sói có `teammates`. Người bị nguyền nhận lại khi đổi vai (GAME_RULES §2.2) |
 | `NIGHT_ACTION_REQUIRED` | `{ role, candidates: string[], endsAt, constraints? }` | Người có hành động đêm. Bảo vệ: `constraints.cannotProtect`. Pháp sư: `constraints.cannotSilence`. Phù thủy (bước `NIGHT_WITCH`): `constraints.bittenId` (mục tiêu của bầy Sói, kể cả khi đã được Bảo vệ; `null` nếu bầy không chọn được ai), `constraints.potions` |
 | `WOLF_TARGETS` | `{ choices: [{wolfId, targetId}] }` | Các sói, mỗi khi một sói đổi mục tiêu |
-| `WOLF_CHAT` | `{ fromId, text }` | Các sói |
+| `WOLF_CHAT` | `{ id, fromId, text }` | Các Sói còn sống, quản trò là người, khán giả (ban đêm) |
 | `SEER_RESULT` | `{ targetId, isWerewolf }` | Tiên tri, đầu buổi sáng: có phải phe Sói không |
-| `NARRATOR_VIEW` | `{ roles: [{playerId, role, alive}], nightChoices: [{playerId, role, targetId}] }` | Chỉ quản trò là người: khi bắt đầu ván và mỗi khi có lựa chọn ban đêm thay đổi |
+| `NARRATOR_VIEW` | `FullView = { roles: [{playerId, role, alive}], nightChoices: [{playerId, role, targetId}], silencedId, bittenId, curseIntent }` | Chỉ quản trò là người: khi bắt đầu ván và mỗi khi có lựa chọn ban đêm thay đổi |
 | `ACTION_ACK` | `{ actionType, targetId }` | Người vừa gửi action hợp lệ |
-| `SPECTATOR_CHAT` | `{ id, fromId, text }` | Kênh chat khán giả trong ván: gửi riêng tới người chết, khán giả, quản trò là người ⏳ |
-| `SPECTATOR_VIEW` | `{ roles: [{playerId, role, alive}], nightChoices: [{playerId, role, targetId}], silencedId }` | Chỉ khán giả (không gồm người chết): khi vào xem, đầu ván, và mỗi khi có thay đổi ⏳ |
+| `SPECTATOR_CHAT` | `{ id, fromId, text }` | Kênh chat khán giả trong ván: gửi riêng tới người chết, khán giả, quản trò là người |
+| `SPECTATOR_VIEW` | `FullView` (như `NARRATOR_VIEW`) | Chỉ khán giả (không gồm người chết): khi vào xem, đầu ván, và mỗi khi có thay đổi |
 | `ROOM_SNAPSHOT` | xem dưới | Trả lời `sync` |
 
 ```ts
