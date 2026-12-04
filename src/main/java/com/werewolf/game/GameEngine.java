@@ -148,8 +148,10 @@ final class GameEngine {
 		} else if (!List.of(Role.WEREWOLF, Role.CURSED_WOLF, Role.SEER, Role.BODYGUARD, Role.SILENCER).contains(role)) {
 			throw bad("ACTION_NOT_ALLOWED", "Your role has no night action");
 		}
+		var before = role.wolfSide ? wolfCounts(g) : null;
 		g.getNightChoices().put(actor, target);
 		g.getNightActed().add(actor);
+		if (role.wolfSide) markWolfCounts(g, before);
 		out.user(actor, "ACTION_ACK", new ActionAck("NIGHT_TARGET", target));
 		if (role.wolfSide) out.users(g.aliveWolves(), "WOLF_TARGETS", wolfTargets(g));
 		if (nightComplete(g)) advance(g, out);
@@ -252,7 +254,9 @@ final class GameEngine {
 			p.setLeft(true);
 			if (g.getPhase() == Phase.ROLE_PICK) return; // chết khi vào ROLE_REVEAL (§2.1)
 			if (p.isAlive()) {
+				var before = wolfCounts(g);
 				kill(g, p, false);
+				markWolfCounts(g, before);
 				out.pub("PLAYER_DIED", new PlayerDied(p.getId(), "LEFT", null));
 			}
 			if (userId.equals(g.getHunter()) && g.getPhase() == Phase.HUNTER_SHOT) advance(g, out);
@@ -339,6 +343,7 @@ final class GameEngine {
 		g.setDay(g.getDay() + 1);
 		g.getNightChoices().clear();
 		g.getNightActed().clear();
+		g.getWolfReached().clear();
 		g.setCurseIntent(false);
 		g.setBitten(null);
 		g.setWitchActed(false);
@@ -370,14 +375,42 @@ final class GameEngine {
 				.allMatch(p -> g.getNightActed().contains(p.getId()));
 	}
 
-	/** §3.1 bước 1: phiếu cuối của mỗi Sói còn sống; hoà hoặc không ai chọn → không cắn. */
+	/** §3.1 bước 1: phiếu cuối của mỗi Sói còn sống; nhiều nhất bị cắn, hoà thì ai đạt mức đó sớm hơn; không ai chọn → không cắn. */
 	private UUID wolfTarget(GameState g) {
+		var counts = wolfCounts(g);
+		int max = counts.values().stream().max(Integer::compare).orElse(0);
+		return counts.entrySet().stream().filter(e -> e.getValue() == max)
+				.min(java.util.Comparator.comparingLong(e -> reachedAt(g, e.getKey(), max)))
+				.map(Map.Entry::getKey).orElse(null);
+	}
+
+	private Map<UUID, Integer> wolfCounts(GameState g) {
 		var counts = new HashMap<UUID, Integer>();
 		for (var w : g.aliveWolves()) {
 			var t = g.getNightChoices().get(w);
 			if (t != null && g.player(t).filter(Player::isAlive).isPresent()) counts.merge(t, 1, Integer::sum);
 		}
-		return topUnique(counts, 0);
+		return counts;
+	}
+
+	/** Lên mức k thì ghi thời điểm mới; tụt xuống thì giữ thời điểm đã đạt các mức thấp hơn (vẫn liên tục ở đó). */
+	private void markWolfCounts(GameState g, Map<UUID, Integer> before) {
+		var after = wolfCounts(g);
+		g.setWolfTick(g.getWolfTick() + 1);
+		var touched = new java.util.HashSet<>(before.keySet());
+		touched.addAll(after.keySet());
+		for (var t : touched) {
+			int n = after.getOrDefault(t, 0);
+			var times = g.getWolfReached().computeIfAbsent(t, k -> new ArrayList<>());
+			while (times.size() > n) times.removeLast();
+			while (times.size() < n) times.add(g.getWolfTick());
+			if (times.isEmpty()) g.getWolfReached().remove(t);
+		}
+	}
+
+	private static long reachedAt(GameState g, UUID target, int level) {
+		var times = g.getWolfReached().get(target);
+		return times == null || times.size() < level ? Long.MAX_VALUE : times.get(level - 1);
 	}
 
 	/** §3.1 bước 2–7. */

@@ -107,7 +107,11 @@ LOBBY ─start (host, ≥8 người chơi)─▶ [ROLE_PICK 30s nếu PICK] ─�
 
 Đêm có hai bước. Bước 1 (`NIGHT`): Sói (kể cả Sói nguyền), Tiên tri, Bảo vệ, Pháp sư câm lặng chọn cùng lúc. Bước 2 (`NIGHT_WITCH`, 20s): Phù thủy thấy ai bị cắn và quyết định. Bước 2 **luôn chạy** nếu ván có Phù thủy, kể cả khi Phù thủy đã chết hoặc hết bình, để không lộ thông tin.
 
-1. **Mục tiêu sói**: lựa chọn cuối cùng của mỗi Sói còn sống, ai được chọn nhiều nhất thì bị cắn (Kam chốt 04/12). Hoà hoặc không Sói nào chọn → không ai bị cắn (giống treo cổ hoà; bầy tự thống nhất qua `WOLF_CHAT` và thấy lựa chọn của nhau qua `WOLF_TARGETS`). Sói nguyền quyết định giết hay nguyền.
+1. **Mục tiêu sói**: lựa chọn cuối cùng của mỗi Sói còn sống, ai được chọn nhiều nhất thì bị cắn (Kam chốt 04/12). Không Sói nào chọn → không ai bị cắn. Bầy thấy lựa chọn của nhau qua `WOLF_TARGETS`.
+   - **Hoà** (Kam chốt 04/12, khác treo cổ): người **đạt mức phiếu cao nhất đó sớm hơn** bị cắn. Server ghi thời điểm mỗi người lên từng mức phiếu; bị mất phiếu rồi đạt lại mức đó thì tính thời điểm mới, còn tụt xuống từ mức cao hơn thì giữ thời điểm đã đạt mức thấp hơn (vì vẫn ở mức đó liên tục).
+   - Ví dụ 1: A đạt 2 phiếu, sau đó B đạt 2 phiếu → A bị cắn.
+   - Ví dụ 2: A 2 phiếu, B 2 phiếu, rồi hai Sói chọn A chuyển sang C (C đạt 2 phiếu sau B) → B bị cắn.
+   - Ví dụ 3: A 3 phiếu, B 1 phiếu, rồi một Sói chuyển từ A sang B → A và B cùng 2, A giữ 2 phiếu từ trước nên A bị cắn. Sói nguyền quyết định giết hay nguyền.
 2. **Bảo vệ**: bảo vệ đúng mục tiêu → mục tiêu an toàn.
 3. **Phù thủy**: bình cứu cứu mục tiêu bị cắn; bình độc giết người được chọn (Bảo vệ không chặn được).
 4. **Nguyền**: mục tiêu bị nguyền và không được cứu → đổi vai thành Sói, không chết.

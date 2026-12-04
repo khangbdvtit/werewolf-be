@@ -162,12 +162,64 @@ class GameEngineTest {
 	}
 
 	@Test
-	void wolfTieMeansNoBite() {
+	void wolfTieBitesWhoReachedTheTopCountFirst() {
 		var g = night();
 		act(g, 0, "NIGHT_TARGET", p(6));
 		act(g, 1, "NIGHT_TARGET", p(7));
 		advance(g);
-		assertThat(g.getBitten()).isNull();
+		assertThat(g.getBitten()).isEqualTo(p(6));
+	}
+
+	/** 4 Sói (p0–p3), mục tiêu A = p4, B = p5, C = p6; Tiên tri p9 chưa chọn nên đêm chỉ hết khi hết giờ. */
+	private GameState fourWolves() {
+		return night(WEREWOLF, WEREWOLF, WEREWOLF, WEREWOLF, VILLAGER, VILLAGER, VILLAGER, VILLAGER, VILLAGER, SEER);
+	}
+
+	@Test
+	void wolfTieAReachedTwoBeforeB() {
+		var g = fourWolves();
+		act(g, 0, "NIGHT_TARGET", p(4));
+		act(g, 1, "NIGHT_TARGET", p(4)); // A: 2
+		act(g, 2, "NIGHT_TARGET", p(5));
+		act(g, 3, "NIGHT_TARGET", p(5)); // B: 2
+		advance(g); // hết giờ
+		assertThat(g.getBitten()).isEqualTo(p(4));
+	}
+
+	@Test
+	void wolfTieAfterADropsAndCReachesTwoBitesB() {
+		var g = fourWolves();
+		act(g, 0, "NIGHT_TARGET", p(4));
+		act(g, 1, "NIGHT_TARGET", p(4)); // A: 2
+		act(g, 2, "NIGHT_TARGET", p(5));
+		act(g, 3, "NIGHT_TARGET", p(5)); // B: 2
+		act(g, 0, "NIGHT_TARGET", p(6));
+		act(g, 1, "NIGHT_TARGET", p(6)); // bỏ A, C: 2 (sau B)
+		advance(g);
+		assertThat(g.getBitten()).isEqualTo(p(5));
+	}
+
+	@Test
+	void wolfDroppingBackKeepsWhenItFirstHeldThatCount() {
+		var g = fourWolves();
+		act(g, 0, "NIGHT_TARGET", p(4));
+		act(g, 1, "NIGHT_TARGET", p(4));
+		act(g, 2, "NIGHT_TARGET", p(4)); // A: 3
+		act(g, 3, "NIGHT_TARGET", p(5));
+		act(g, 1, "NIGHT_TARGET", p(5)); // A tụt 3 → 2 (đã giữ ≥ 2 từ trước), B lên 2 sau
+		advance(g);
+		assertThat(g.getBitten()).isEqualTo(p(4));
+	}
+
+	@Test
+	void wolfTargetDroppingToZeroAndBackGetsANewTime() {
+		var g = fourWolves();
+		act(g, 0, "NIGHT_TARGET", p(4)); // A: 1
+		act(g, 1, "NIGHT_TARGET", p(5)); // B: 1
+		act(g, 0, "NIGHT_TARGET", null);
+		act(g, 0, "NIGHT_TARGET", p(4)); // A: 1 lại, sau B
+		advance(g);
+		assertThat(g.getBitten()).isEqualTo(p(5));
 	}
 
 	@Test

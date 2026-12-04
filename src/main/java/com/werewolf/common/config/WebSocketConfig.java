@@ -47,5 +47,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 				.setTaskScheduler(heartbeat);
 		registry.setApplicationDestinationPrefixes("/app");
 		registry.setUserDestinationPrefix("/user");
+		registry.setPreservePublishOrder(true); // seq trên /topic phải tới client đúng thứ tự, nếu không FE tưởng hổng seq
 	}
 }

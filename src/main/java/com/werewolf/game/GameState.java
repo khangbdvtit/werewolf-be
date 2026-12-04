@@ -57,6 +57,9 @@ class GameState {
 	// NIGHT
 	private Map<UUID, UUID> nightChoices = new HashMap<>();
 	private Set<UUID> nightActed = new HashSet<>();
+	/** Mục tiêu Sói → phần tử k = lượt (wolfTick) gần nhất người đó lên k+1 phiếu; hoà thì ai đạt mức đó sớm hơn bị cắn (§3.1). */
+	private Map<UUID, List<Long>> wolfReached = new HashMap<>();
+	private long wolfTick;
 	private boolean curseIntent;
 	private boolean curseUsed;
 	private UUID bitten;
