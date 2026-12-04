@@ -21,7 +21,7 @@ Máy này hay lỗi `Unable to establish loopback connection` khi chạy app/tes
 - Không bao giờ gửi vai người khác qua `/topic`; thông tin riêng đi `/user/queue/events`.
 - Flyway: chỉ thêm file migration mới, không sửa file đã merge.
 - Lỗi REST trả ProblemDetail có `code` ổn định (bảng mã ở `docs/api/REST.md`).
-- Conventional Commits, làm trên nhánh `feat/…`/`fix/…`/`docs/…`, không commit thẳng `main`. Push chỉ khi được bảo.
+- Conventional Commits. Hiện tại (Kam, 04/12) làm và commit thẳng trên `main` cho tới khi có lệnh mới. Push chỉ khi được bảo.
 - Thư mục của vai khác (xem `docs/TEAM.md`): `docs/qa/` thuộc QA, `infra/`, `docker-compose.yml`, `.github/` thuộc RTC/Infra.
 
 ## Việc nào đọc gì
