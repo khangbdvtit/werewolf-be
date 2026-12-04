@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.werewolf.IntegrationTest;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 
 class AuthIntegrationTest extends IntegrationTest {
@@ -65,6 +66,23 @@ class AuthIntegrationTest extends IntegrationTest {
 		var s = guest("Leaver");
 		body(call(HttpMethod.POST, "/api/v1/auth/logout", null, refresh(s.refreshToken())), 204);
 		body(call(HttpMethod.POST, "/api/v1/auth/refresh", null, refresh(s.refreshToken())), 401);
+	}
+
+	@Autowired
+	RefreshTokenRepository tokens;
+
+	@Autowired
+	RefreshTokenCleanup cleanup;
+
+	@Test
+	void cleanupRemovesOnlyExpiredTokens() {
+		var s = guest("Cleanup");
+		var userId = java.util.UUID.fromString(s.userId());
+		var expired = tokens.save(new RefreshToken(userId, "expired-" + userId, java.time.Instant.now().minusSeconds(60)));
+		cleanup.purgeExpired();
+		assertThat(tokens.findById(expired.getId())).isEmpty();
+		// token còn hạn vẫn dùng được
+		body(call(HttpMethod.POST, "/api/v1/auth/refresh", null, refresh(s.refreshToken())), 200);
 	}
 
 	private static String refresh(String token) {
