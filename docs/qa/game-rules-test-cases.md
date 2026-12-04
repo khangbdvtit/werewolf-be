@@ -2,21 +2,9 @@
 
 Áp dụng cho **game engine ở BE**. Mỗi case có ID; test tự động đặt tên theo ID (vd `GR_VOTE_03_abstain_majority_no_elimination`).
 
-**Nguồn luật: [`docs/GAME_RULES.md`](../GAME_RULES.md) (§0 là các quyết định đã chốt).** Khi luật đổi, sửa GAME_RULES trước, rồi file này, rồi test.
+Nguồn luật: [`GAME_RULES.md`](../GAME_RULES.md) và [`api/WEBSOCKET.md`](../api/WEBSOCKET.md). Luật đổi thì sửa GAME_RULES trước, rồi file này, rồi test. File này không chép lại luật, chỉ liệt kê tình huống cần kiểm.
 
-> Kam đã chốt (03/12): Phù thủy **được** tự cứu; có 2 chế độ chia vai (`AUTO` / `PICK`); Kị sĩ → Thám tử → cuối cùng là **Pháp sư câm lặng** (commit 0589f58). Tiên tri chỉ biết có phải Sói hay không.
-
-Tóm tắt luật dùng để viết case:
-- Vai: Dân (`VILLAGER`), Sói (`WEREWOLF`), Sói nguyền (`CURSED_WOLF`), Tiên tri (`SEER`), Bảo vệ (`BODYGUARD`), Phù thủy (`WITCH`), Thợ săn (`HUNTER`), Pháp sư câm lặng (`SILENCER`). Phe Sói = `WEREWOLF` + `CURSED_WOLF` + người bị nguyền.
-- Số lượng từng vai do host chọn (`settings.roleCounts`, GAME_RULES §2; case chi tiết ở `room-lobby-test-cases.md` §2). `n` không tính quản trò là người và khán giả. Chia vai (`settings.roleDealing`): `PICK` (**mặc định**, pha `ROLE_PICK` 30 s, mọi người tự lấy 1 thẻ úp trên lưới) hoặc `AUTO` — GAME_RULES §2.1.
-- Pha: `LOBBY → [ROLE_PICK] → ROLE_REVEAL → NIGHT → [NIGHT_WITCH] → DAY_ANNOUNCE → [HUNTER_SHOT] → DAY_DISCUSSION → DAY_VOTE → VOTE_RESULT → [HUNTER_SHOT] → NIGHT…`, kết thúc ở `ENDED` (15 s sau về `LOBBY`).
-- Thứ tự giải quyết đêm: mục tiêu Sói → Bảo vệ → Phù thủy → Nguyền → Tiên tri → Pháp sư (ghi người bị câm) → áp cái chết (`NIGHT_RESULT` kèm `silencedId`) → Thợ săn.
-- Bỏ phiếu: được bầu trắng; hoà hoặc phiếu trắng nhiều nhất → không ai bị loại.
-- Lộ vai khi chết theo `revealRoleOnDeath` (mặc định bật). Hết ván luôn lộ toàn bộ.
-- Mất kết nối không tự chết. Rời ván = chết (`LEFT`), được vào lại làm khán giả đã chết.
-- Thắng: kiểm **vào cuối pha**. Hết phe Sói → Dân thắng; phe Sói ≥ người còn lại → Sói thắng.
-
-> Phân vai dùng `SecureRandom` ở production. Để test tất định, engine cần nhận `RandomGenerator` qua constructor (test truyền generator có seed).
+Engine phải nhận `RandomGenerator` qua constructor (production dùng `SecureRandom`) để test chia vai tất định. ❔ = còn cần BE xác nhận.
 
 ## 1. Bắt đầu, phân vai, quản trò (GR_SETUP, GR_NARR)
 
@@ -31,6 +19,18 @@ Tóm tắt luật dùng để viết case:
 | GR_SETUP_07 | Host đổi `revealRoleOnDeath` ở `LOBBY` / khi ván đang chạy | Hợp lệ / bị từ chối |
 | GR_SETUP_08 | `ROLE_REVEAL` hết 10 s | Sang `NIGHT`, `day = 1` |
 | GR_SETUP_09 | Vai đặc biệt có số lượng 0 | Không ai nhận vai đó; không có pha/sự kiện của vai đó (vd không `NIGHT_WITCH`, `silencedId` luôn `null`) |
+
+### Quản trò (GR_NARR)
+
+| ID | Tình huống | Kỳ vọng |
+|---|---|---|
+| GR_NARR_01 | Chế độ `AUTO` (mặc định) | Mọi thành viên là người chơi; mọi người nhận `NARRATOR_MESSAGE` ở mỗi pha |
+| GR_NARR_02 | `PLAYER`: host chỉ định X | X không nhận vai, không bầu, không hành động đêm; X nhận `NARRATOR_VIEW` (toàn bộ vai, lựa chọn đêm, `silencedId`, `bittenId`, `curseIntent`) |
+| GR_NARR_03 | `RANDOM` | `GAME_STARTED.narrator` đã thành `PLAYER` với đúng 1 thành viên; phân phối đều khi chạy nhiều lần |
+| GR_NARR_04 | Quản trò gửi `ADVANCE_PHASE` / người chơi gửi | Pha kết thúc sớm / `NOT_NARRATOR` |
+| GR_NARR_05 | `SKIP_DISCUSSION`: chế độ `AUTO` chỉ host, chế độ có người chỉ quản trò | Đúng theo chế độ, còn lại bị từ chối; host đang bị câm cũng bị từ chối (GR_ROLE_SIL_24) |
+| GR_NARR_06 | Quản trò là người rời phòng giữa ván | Ván tiếp tục với quản trò `AUTO` |
+| GR_NARR_07 | Người chơi thường khi có quản trò là người | Không bao giờ nhận `NARRATOR_VIEW` |
 
 ### Chế độ chia vai (GR_DEAL) — GAME_RULES §2.1, WEBSOCKET.md
 
@@ -89,7 +89,7 @@ Tóm tắt luật dùng để viết case:
 | GR_ROLE_CW_11 | Sói nguyền đã chết | Không còn quyền nguyền; bầy vẫn giết bình thường |
 | GR_ROLE_CW_12 | Người thường (không phải Sói nguyền) gửi lệnh nguyền | Bị từ chối |
 | GR_ROLE_CW_13 | Nguyền khiến phe Sói ≥ người còn lại | Sói thắng ở cuối `DAY_ANNOUNCE` |
-| GR_ROLE_CW_14 | `revealRoleOnDeath = true`, người bị nguyền chết sau đó | Lộ vai hiện tại (`WEREWOLF`); hết ván lộ cả vai gốc (chốt với BE cách hiển thị) |
+| GR_ROLE_CW_14 | `revealRoleOnDeath = true`, người bị nguyền chết sau đó | Lộ vai hiện tại (`WEREWOLF`) ❔ hết ván có hiện vai gốc không |
 
 ### Tiên tri
 | ID | Tình huống | Kỳ vọng |
@@ -142,7 +142,7 @@ Tóm tắt luật dùng để viết case:
 ### Thợ săn
 | ID | Tình huống | Kỳ vọng |
 |---|---|---|
-| GR_ROLE_HUNTER_01 | Thợ săn bị cắn chết | Sau áp cái chết đêm có pha `HUNTER_SHOT` (15 s); bắn A → A chết ngay |
+| GR_ROLE_HUNTER_01 | Thợ săn bị cắn chết | Sau áp cái chết đêm có pha `HUNTER_SHOT` (15 s); bắn A → `PLAYER_DIED { playerId: A, cause: SHOT, by: Thợ săn }` |
 | GR_ROLE_HUNTER_02 | Thợ săn bị treo | `HUNTER_SHOT` chạy sau `VOTE_RESULT` |
 | GR_ROLE_HUNTER_03 | Thợ săn trúng độc | Được bắn |
 | GR_ROLE_HUNTER_04 | Hết 15 s không chọn / mất kết nối | Không ai chết thêm |
@@ -151,11 +151,11 @@ Tóm tắt luật dùng để viết case:
 | GR_ROLE_HUNTER_07 | Người không phải Thợ săn gửi lệnh bắn, hoặc ngoài `HUNTER_SHOT` | Bị từ chối |
 | GR_ROLE_HUNTER_08 | Bắn người phe Sói cuối cùng | Dân thắng (kiểm sau `HUNTER_SHOT`) |
 | GR_ROLE_HUNTER_09 | Bắn khiến phe Sói ≥ người còn lại | Sói thắng (kiểm sau `HUNTER_SHOT`) |
-| GR_ROLE_HUNTER_11 | Thợ săn rời ván (`LEFT`) | Không được bắn (chốt với BE) |
+| GR_ROLE_HUNTER_11 | Thợ săn rời ván (`LEFT`) | Không được bắn ❔ |
 
 ### Pháp sư câm lặng (`SILENCER`)
 
-Mỗi đêm chọn 1 người (không phải mình) qua `NIGHT_TARGET`; người đó bị server tắt mic (`canPublish = false`) từ `DAY_ANNOUNCE` tới hết `VOTE_RESULT`, vẫn nghe nhưng **không được bầu** (Kam chốt 03/12).
+Người bị câm **không làm được gì** từ `DAY_ANNOUNCE` tới hết `VOTE_RESULT` (mic, chat, bầu, khả năng); vẫn nghe, xem, rời phòng được.
 
 | ID | Tình huống | Kỳ vọng |
 |---|---|---|
@@ -163,8 +163,7 @@ Mỗi đêm chọn 1 người (không phải mình) qua `NIGHT_TARGET`; người
 | GR_ROLE_SIL_02 | Thời gian câm | A không publish được trong `DAY_ANNOUNCE`, `DAY_DISCUSSION`, `DAY_VOTE`, `VOTE_RESULT` (và `HUNTER_SHOT` ban ngày nếu có); đêm kế tiếp và ngày sau đó A nói lại bình thường |
 | GR_ROLE_SIL_03 | Mic bị chặn ở server | Token / quyền LiveKit của A có `canPublish = false`; client sửa code để publish vẫn bị SFU từ chối, người khác không nghe được A |
 | GR_ROLE_SIL_04 | A vẫn nghe | A vẫn subscribe được kênh chung ban ngày |
-| GR_ROLE_SIL_05 | A gửi `VOTE` trong `DAY_VOTE` (kể cả bầu trắng) | Server trả lỗi `PLAYER_SILENCED` trên `/user/queue/errors`; không có phiếu nào của A trong `votes` |
-| GR_ROLE_SIL_05b | A gửi phiếu bằng client đã sửa (bỏ qua UI) | Vẫn bị từ chối ở server (`PLAYER_SILENCED`) |
+| GR_ROLE_SIL_05 | A gửi `VOTE` (kể cả bầu trắng, kể cả từ client đã sửa) | `PLAYER_SILENCED` trên `/user/queue/errors`; không có phiếu của A |
 | GR_ROLE_SIL_05c | Mọi người sống **trừ A** đã bầu | `DAY_VOTE` kết thúc sớm (không chờ A) |
 | GR_ROLE_SIL_05d | `VOTE_PROGRESS` | Tổng số người được bầu không tính A |
 | GR_ROLE_SIL_05e | `VOTE_RESULT` | A không có trong danh sách người bầu; đếm phiếu, hoà, phiếu trắng nhiều nhất tính trên những người được bầu |
@@ -172,7 +171,7 @@ Mỗi đêm chọn 1 người (không phải mình) qua `NIGHT_TARGET`; người
 | GR_ROLE_SIL_06 | A bị người khác bầu loại | Hợp lệ, A có thể bị loại như bình thường |
 | GR_ROLE_SIL_06b | Kiểm điều kiện thắng khi có người bị câm | A vẫn tính là người sống của phe mình (câm không ảnh hưởng thắng thua) |
 | GR_ROLE_SIL_06c | Ngày kế tiếp (A không bị câm nữa) | A bầu lại bình thường |
-| GR_ROLE_SIL_07 | A gửi chat trong buổi sáng bị câm | `CHAT_NOT_ALLOWED` (xem CH_03, SIL_X_*); A vẫn đọc chat và lời dẫn; FE hiện biểu tượng câm cạnh A |
+| GR_ROLE_SIL_07 | A gửi chat (kênh `ROOM` hoặc `SPECTATOR`) | `CHAT_NOT_ALLOWED`; A vẫn đọc chat và lời dẫn; FE hiện biểu tượng câm cạnh A |
 | GR_ROLE_SIL_08 | Câm chính mình | Bị từ chối |
 | GR_ROLE_SIL_09 | Câm A 2 đêm liên tiếp | Đêm 2 bị từ chối |
 | GR_ROLE_SIL_10 | Câm A, đêm sau B, đêm sau nữa A | Hợp lệ |
@@ -182,12 +181,15 @@ Mỗi đêm chọn 1 người (không phải mình) qua `NIGHT_TARGET`; người
 | GR_ROLE_SIL_14 | Câm một Sói | Sói vẫn nói bình thường ở kênh Sói đêm kế tiếp; chỉ bị tắt mic ban ngày |
 | GR_ROLE_SIL_15 | Đêm A bị câm, A là Sói | Kênh Sói đêm đó không bị ảnh hưởng (câm chỉ áp dụng ban ngày) |
 | GR_ROLE_SIL_16 | Mất kết nối / reload khi đang bị câm | Vào lại: `me.silenced = true`, token LiveKit mới vẫn `canPublish = false` |
-| GR_ROLE_SIL_17 | Người bị câm là Thợ săn, bị treo trong ngày bị câm | Không được bắn (xem SIL_X_05) |
+| GR_ROLE_SIL_17 | Thợ săn bị câm, bị treo trong ngày đó | Không có `HUNTER_SHOT`, không ai chết thêm |
 | GR_ROLE_SIL_18 | Pháp sư bị nguyền | Từ đêm sau mất khả năng câm, thành Sói |
 | GR_ROLE_SIL_19 | Câm người chết / quản trò / người `LEFT` | Bị từ chối |
 | GR_ROLE_SIL_20 | Pháp sư không chọn trước hết giờ | Không ai bị câm, `silencedId = null`; `NIGHT` chỉ kết thúc sớm khi Pháp sư cũng đã chọn |
 | GR_ROLE_SIL_21 | Quản trò là người khi có người bị câm | Quản trò vẫn nói được; A vẫn câm |
 | GR_ROLE_SIL_22 | `roleCounts` không có Pháp sư | `silencedId` luôn `null` |
+| GR_ROLE_SIL_24 | Host bị câm gửi `SKIP_DISCUSSION` (quản trò tự động) | `PLAYER_SILENCED`; thảo luận chạy hết giờ |
+| GR_ROLE_SIL_25 | Thợ săn từng bị câm, bị giết đêm hôm sau | Được bắn bình thường |
+| GR_ROLE_SIL_26 | Người bị câm bấm "Rời phòng" | Được rời, thành `LEFT` |
 | GR_ROLE_SIL_23 | Hết `VOTE_RESULT` sang `NIGHT` | Quyền `canPublish` của A được trả theo bảng âm thanh ban đêm (A là dân → vẫn tắt vì là đêm; A là Sói → nói ở kênh Sói) |
 
 ### Chung
@@ -221,6 +223,7 @@ Mỗi đêm chọn 1 người (không phải mình) qua `NIGHT_TARGET`; người
 | GR_VOTE_12 | 20 người bầu đồng thời (race) | Không mất/không trùng phiếu |
 | GR_VOTE_13 | Trong lúc bầu | Chỉ có `VOTE_PROGRESS`, không lộ ai bầu ai; `VOTE_RESULT` công khai |
 | GR_VOTE_14 | `revealRoleOnDeath = false`, A bị loại | `VOTE_RESULT` không chứa vai A |
+| GR_VOTE_15 | `VOTE_RESULT` | Có `tally` (kèm `voterIds`) và `blank` = số phiếu trắng |
 
 ## 4. Điều kiện thắng (GR_WIN) — kiểm vào cuối pha
 
@@ -234,8 +237,8 @@ Mỗi đêm chọn 1 người (không phải mình) qua `NIGHT_TARGET`; người
 | GR_WIN_06 | Sói cuối cùng rời ván giữa `DAY_DISCUSSION` | Không kết thúc ngay; Dân thắng ở **cuối** `DAY_DISCUSSION` |
 | GR_WIN_07 | Người phe Dân rời ván khiến phe Sói ≥ còn lại | Sói thắng ở cuối pha đang chạy |
 | GR_WIN_08 | Người bị nguyền đổi phe | Tính vào phe Sói khi kiểm |
-| GR_WIN_09 | Ván kết thúc (`ENDED`) | Không nhận thêm hành động; lộ toàn bộ vai kể cả khi `revealRoleOnDeath = false`; ghi `games` + `game_players` vào Postgres |
-| GR_WIN_10 | 15 s sau `ENDED` | Phòng về `LOBBY` |
+| GR_WIN_09 | Ván kết thúc (`ENDED`) | Không nhận thêm hành động; lộ toàn bộ vai kể cả khi `revealRoleOnDeath = false`. (Lưu lịch sử ván: sau MVP) |
+| GR_WIN_10 | 15 s sau `ENDED`, hoặc quản trò bấm `ADVANCE_PHASE` | `RETURNED_TO_LOBBY { room }`; khán giả thành thành viên nếu còn chỗ |
 | GR_WIN_11 | Ván 8, 12, 20 người, đủ mọi vai, bot ngẫu nhiên 1.000 lần | Luôn kết thúc với đúng 1 phe thắng, không kẹt pha |
 
 ## 5. Mất kết nối, rời ván, kết nối lại (GR_DC)
@@ -246,7 +249,7 @@ Mỗi đêm chọn 1 người (không phải mình) qua `NIGHT_TARGET`; người
 | GR_DC_02 | Mất kết nối khi đến lượt hành động đêm (kể cả `NIGHT_WITCH`, `HUNTER_SHOT`) | Vào lại còn giờ thì hành động được; hết giờ thì bỏ lượt |
 | GR_DC_03 | Reload trang giữa ván | Như GR_DC_01; không bị coi là rời ván |
 | GR_DC_04 | Mất kết nối qua nhiều pha | Vẫn sống, không tự bị loại, chỉ bỏ lượt |
-| GR_DC_05 | Bấm "Rời ván" giữa ván | `LEFT`, coi như chết; lộ vai theo `revealRoleOnDeath`; kiểm thắng ở cuối pha (GR_WIN_06/07) |
+| GR_DC_05 | Bấm "Rời ván" giữa ván | `PLAYER_DIED { cause: LEFT }`, coi như chết; lộ vai theo `revealRoleOnDeath`; kiểm thắng ở cuối pha (GR_WIN_06/07) |
 | GR_DC_06 | Người `LEFT` vào lại phòng đang `IN_GAME` | Thành khán giả (xem SP_02) |
 | GR_DC_07 | Người chưa từng ở trong ván vào phòng `IN_GAME` | Thành khán giả (xem SP_01), không bị từ chối |
 | GR_DC_08 | Host / quản trò là người mất kết nối | Ván vẫn chạy bằng timer |
@@ -265,22 +268,21 @@ Mỗi đêm chọn 1 người (không phải mình) qua `NIGHT_TARGET`; người
 | GR_AUDIO_01 | `NIGHT` / `NIGHT_WITCH`, phe Dân sống | Không publish, không subscribe ai |
 | GR_AUDIO_02 | `NIGHT`, phe Sói sống (kể cả Sói nguyền) | Publish + chỉ nghe kênh `room-{code}-wolves` |
 | GR_AUDIO_03 | Người bị nguyền | Vào kênh Sói từ **đêm sau**, không phải ngay đêm bị nguyền |
+| GR_AUDIO_03b | Ban ngày, người bị câm | Không publish, nghe được |
 | GR_AUDIO_04 | `NIGHT`, người chết / khán giả | Không publish, không nghe |
 | GR_AUDIO_05 | Ban ngày, người chết / khán giả | Không publish, nghe được |
 | GR_AUDIO_06 | Quản trò là người | Nói + nghe mọi lúc, cả hai kênh |
 | GR_AUDIO_07 | `LOBBY` / `ENDED` | Mọi người nói + nghe |
 | GR_AUDIO_08 | Mỗi lần chuyển pha | Quyền cập nhật trước hoặc cùng lúc `PHASE_CHANGED` (không có khoảng hở cho dân nghe Sói) |
-| GR_AUDIO_08b | Ban ngày, người bị Pháp sư câm | Không publish, nghe được (xem GR_ROLE_SIL_*) |
 | GR_AUDIO_09 | Client cố publish video | Bị từ chối bởi quyền token (MVP chỉ audio) |
 
 ## 7. Bảo mật luật chơi (GR_SEC)
 
 | ID | Tình huống | Kỳ vọng |
 |---|---|---|
-| GR_SEC_01 | Bắt toàn bộ payload WS của 1 dân trong cả ván | Không chứa vai người khác (trừ khi lộ theo luật), mục tiêu Sói, lời nguyền, `SEER_RESULT`, lựa chọn Bảo vệ, Phù thủy, Pháp sư (trước `NIGHT_RESULT`), phiếu trong lúc bầu |
-| GR_SEC_01b | Payload trong `ROLE_PICK` | Xem GR_DEAL_04 |
+| GR_SEC_01 | Bắt toàn bộ payload WS của 1 dân trong cả ván (kể cả `ROLE_PICK`, xem GR_DEAL_04) | Không chứa vai người khác (trừ khi lộ theo luật), mục tiêu Sói, lời nguyền, `SEER_RESULT`, lựa chọn Bảo vệ, Phù thủy, Pháp sư (trước `NIGHT_RESULT`), phiếu trong lúc bầu |
 | GR_SEC_02 | Thời lượng `NIGHT_WITCH` | Luôn 20 s bất kể Phù thủy sống/chết/hết bình |
-| GR_SEC_03 | `ROOM_SNAPSHOT` sau `sync` | Cùng mức lọc như event thường; quản trò là người nhận bản đầy đủ |
+| GR_SEC_03 | `ROOM_SNAPSHOT` sau `sync` | Cùng mức lọc như event thường; chỉ quản trò là người và khán giả nhận dữ liệu đầy đủ (`NARRATOR_VIEW` / `SPECTATOR_VIEW`) |
 | GR_SEC_04 | SUBSCRIBE topic phòng mình không thuộc | Bị từ chối |
 | GR_SEC_05 | Gửi hành động với `playerId` của người khác | Server dùng danh tính từ token |
 | GR_SEC_06 | Spam 100 hành động/giây | Bị giới hạn, không ảnh hưởng người khác |

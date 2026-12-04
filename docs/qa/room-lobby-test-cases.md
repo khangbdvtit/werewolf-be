@@ -1,7 +1,6 @@
 # Test case phòng, lobby, chat, khán giả, giao diện
 
-Nguồn: `docs/GAME_RULES.md` §0, §1, §2, §4.1, §4.2; `docs/api/REST.md`; `docs/api/WEBSOCKET.md` (đồng bộ tới commit fa5a333, gồm các sửa đổi của Kam ngày 03/12).
-> **❔ cần làm rõ** = chưa có trong tài liệu.
+Nguồn: `GAME_RULES.md` (§0–§2, §4), `api/REST.md`, `api/WEBSOCKET.md`. ❔ = chưa có trong tài liệu.
 
 ## 1. Tạo phòng, tên, mật khẩu (RM)
 
@@ -67,7 +66,7 @@ Nguồn: `docs/GAME_RULES.md` §0, §1, §2, §4.1, §4.2; `docs/api/REST.md`; `
 |---|---|---|
 | CH_01 | `LOBBY` / `ENDED`: mọi thành viên chat | `CHAT_MESSAGE` tới cả phòng |
 | CH_02 | Ban ngày: người sống không bị câm, quản trò là người | Gửi được |
-| CH_03 | Ban ngày: người bị câm gửi chat (kênh `ROOM` hoặc `SPECTATOR`) | `CHAT_NOT_ALLOWED` |
+| CH_03 | Ban ngày: người bị câm gửi chat | Xem GR_ROLE_SIL_07 |
 | CH_04 | Ban đêm / `ROLE_PICK` / `ROLE_REVEAL` / `NIGHT_WITCH` / `HUNTER_SHOT`: bất kỳ ai gửi kênh `ROOM` | `CHAT_NOT_ALLOWED` |
 | CH_05 | Người chết / khán giả gửi kênh `ROOM` trong ván | `CHAT_NOT_ALLOWED`; họ vẫn đọc được chat chung |
 | CH_06 | Kênh `SPECTATOR` | Chỉ người chết, khán giả, quản trò là người gửi/đọc được; người sống gửi → `CHAT_NOT_ALLOWED`, và **không bao giờ** nhận `SPECTATOR_CHAT` (kiểm payload) |
@@ -75,7 +74,7 @@ Nguồn: `docs/GAME_RULES.md` §0, §1, §2, §4.1, §4.2; `docs/api/REST.md`; `
 | CH_08 | Tin chứa HTML/script | Hiển thị đã escape |
 | CH_09 | Spam 20 tin/giây | Bị giới hạn tần suất (❔ cần làm rõ ngưỡng) |
 | CH_10 | Vào phòng sau | Không thấy tin cũ (không lưu lịch sử) |
-| CH_11 | `WOLF_CHAT` ban đêm | Chỉ phe Sói nhận; không lẫn vào `CHAT_MESSAGE` |
+| CH_11 | `WOLF_CHAT` ban đêm | Chỉ Sói còn sống, quản trò là người, khán giả nhận; người sống khác không nhận; không lẫn vào `CHAT_MESSAGE` |
 
 ## 5. Khán giả (SP) — GAME_RULES §4.2 + Kam 03/12
 
@@ -84,32 +83,17 @@ Nguồn: `docs/GAME_RULES.md` §0, §1, §2, §4.1, §4.2; `docs/api/REST.md`; `
 | SP_01 | Người chưa ở trong ván vào phòng `IN_GAME` | Thành khán giả (`me.isSpectator = true`), không có vai, không lấy thẻ |
 | SP_02 | Người `LEFT` vào lại | Thành khán giả |
 | SP_03 | Khán giả thứ 21 | `409 ROOM_FULL`; khán giả không tính vào `maxPlayers` |
-| SP_04 | Khán giả thấy toàn bộ | Nhận `SPECTATOR_VIEW { roles, nightChoices, silencedId }` khi vào xem, đầu ván và mỗi khi có thay đổi: đúng vai mọi người chơi, lựa chọn ban đêm, người bị câm |
+| SP_04 | Khán giả thấy toàn bộ | Nhận `SPECTATOR_VIEW` (`FullView`: vai, lựa chọn đêm, `silencedId`, `bittenId`, `curseIntent`) khi vào xem, đầu ván và mỗi khi có thay đổi |
 | SP_05 | Chống lộ thông tin từ khán giả sang người sống | Khán giả luôn tắt mic; không gửi được kênh `ROOM` trong ván; kênh `SPECTATOR` không tới người sống; mọi event riêng của khán giả gửi qua `/user/queue/events` (không qua topic chung mà người sống cũng subscribe) |
 | SP_06 | Người sống bắt toàn bộ payload (topic chung + kênh riêng) khi có khán giả | Không bao giờ nhận `SPECTATOR_VIEW` hay `SPECTATOR_CHAT`; topic chung không chứa vai ẩn |
 | SP_07 | Người chết | Ở kênh `SPECTATOR` nhưng **không** nhận `SPECTATOR_VIEW` (chỉ thông tin công khai). Rủi ro đã chấp nhận: khán giả có thể kể vai trong kênh `SPECTATOR` cho người chết đọc; người chết không nói/chat được với người sống nên không lộ ra ngoài |
 | SP_08 | Khán giả nghe | Ban ngày nghe, ban đêm không nghe; luôn tắt mic |
 | SP_09 | Khán giả gửi hành động (`NIGHT_TARGET`, `VOTE`, `PICK_CARD`, `SKIP_DISCUSSION`) hoặc chat kênh `ROOM` trong ván | `ACTION_NOT_ALLOWED` / `CHAT_NOT_ALLOWED` |
-| SP_10 | Hết ván, phòng về LOBBY | Khán giả thành thành viên theo thứ tự vào nếu còn chỗ; còn lại vẫn là khán giả |
+| SP_10 | Hết ván, `RETURNED_TO_LOBBY` | Khán giả thành thành viên theo thứ tự vào nếu còn chỗ; còn lại vẫn là khán giả |
 | SP_11 | Khán giả mất kết nối rồi vào lại | Vẫn là khán giả, nhận lại snapshot đúng |
 | SP_12 | Khán giả không tính vào kiểm thắng, đếm phiếu, điều kiện kết thúc pha sớm | Đúng |
 
-## 6. Người bị câm — "không làm gì được" buổi sáng (SIL)
-
-GAME_RULES §1 (Kam 03/12): người bị câm **không làm được gì** từ `DAY_ANNOUNCE` tới hết `VOTE_RESULT`; vẫn nghe, xem và được rời phòng. Bổ sung cho `GR_ROLE_SIL_*`.
-
-| ID | Tình huống | Kỳ vọng |
-|---|---|---|
-| SIL_X_01 | Nói (mic) | Bị chặn ở server (`canPublish = false`) |
-| SIL_X_02 | Chat `ROOM` / `SPECTATOR` | `CHAT_NOT_ALLOWED` |
-| SIL_X_03 | Bỏ phiếu | `PLAYER_SILENCED` |
-| SIL_X_04 | Host đang bị câm gửi `SKIP_DISCUSSION` (quản trò tự động) | Bị từ chối (`PLAYER_SILENCED`); thảo luận chạy hết giờ |
-| SIL_X_05 | Thợ săn bị câm, bị treo trong ngày đó | **Không** có pha `HUNTER_SHOT`, không ai chết thêm; kiểm thắng ở cuối `VOTE_RESULT` |
-| SIL_X_05b | Thợ săn bị câm nhưng bị giết đêm hôm sau | Được bắn bình thường (hết thời gian câm) |
-| SIL_X_05c | Người bị câm bấm "Rời phòng" | Được rời, thành `LEFT` |
-| SIL_X_06 | Đêm kế tiếp | Hành động đêm bình thường (câm chỉ áp dụng buổi sáng) |
-
-## 7. Lời dẫn quản trò tự động (NR)
+## 6. Lời dẫn quản trò tự động (NR)
 
 | ID | Tình huống | Kỳ vọng |
 |---|---|---|
@@ -122,7 +106,7 @@ GAME_RULES §1 (Kam 03/12): người bị câm **không làm được gì** từ
 | NR_07 | `prefers-reduced-motion` bật | Hiện cả câu ngay, không gõ từng chữ (khả năng tiếp cận) |
 | NR_08 | Trình đọc màn hình | Dòng lời dẫn có `aria-live="polite"`, đọc cả câu một lần (không đọc từng ký tự) |
 
-## 8. Luồng màn hình và lưới thẻ (UI) — kiểm bằng Playwright
+## 7. Luồng màn hình và lưới thẻ (UI) — kiểm bằng Playwright
 
 Luồng (Kam 03/12): Tạo phòng (tên + mật khẩu) → **màn hình phân vai** (host chọn số lượng vai, chờ người chơi ngay tại đây) → bấm **"Bắt đầu"** → **màn hình trò chơi** với lưới thẻ để lật.
 

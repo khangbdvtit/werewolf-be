@@ -1,47 +1,46 @@
 # Tiêu chí nghiệm thu MVP
 
-Định dạng Given / When / Then. Mỗi AC có ID để gắn vào issue, PR và test (vd `@DisplayName("AC-ROOM-02 ...")`).
-Một tính năng được coi là xong khi **mọi AC** của nó có test tự động (unit/integration/E2E) hoặc được ghi rõ là kiểm thủ công.
+Mỗi AC có ID để gắn vào issue, PR và test. Tính năng xong khi mọi AC của nó có test tự động hoặc ghi rõ là kiểm thủ công. Chi tiết từng tình huống: `game-rules-test-cases.md`, `room-lobby-test-cases.md`.
 
 ## 1. Đăng nhập (AUTH)
 
 | ID | Tiêu chí |
 |---|---|
-| AC-AUTH-01 | Given chưa đăng nhập, When bấm "Đăng nhập Google" và đồng ý, Then vào trang chủ, thấy tên + avatar Google. (Tạm thời dùng mock bật bằng cờ cấu hình; cờ này **phải tắt** ở production.) |
-| AC-AUTH-02 | Given Google trả lỗi hoặc người dùng hủy, Then quay lại trang đăng nhập với thông báo dễ hiểu, không lỗi trắng trang. |
-| AC-AUTH-03 | When chọn "Chơi với tư cách khách" và nhập tên hiển thị (2–20 ký tự, không chỉ khoảng trắng), Then vào trang chủ với tên đó. Tên rỗng/quá dài bị từ chối với thông báo. |
-| AC-AUTH-04 | Given là khách, When reload trang hoặc mở tab mới cùng trình duyệt, Then vẫn là cùng một khách (không tạo danh tính mới). |
-| AC-AUTH-05 | Given đã đăng nhập, When đăng xuất, Then token bị vô hiệu ở server; gọi API bằng token cũ trả 401. |
-| AC-AUTH-06 | Token hết hạn được làm mới trong suốt khi đang chơi; nếu không làm mới được, người chơi được báo và giữ được chỗ trong phòng khi đăng nhập lại (xem GR_DC). |
+| AC-AUTH-01 | Đăng nhập Google → vào trang chủ, thấy tên + ảnh Google. Tạm dùng mock bật bằng cờ cấu hình; cờ **phải tắt** ở production. |
+| AC-AUTH-02 | Google lỗi hoặc người dùng huỷ → về trang đăng nhập với thông báo dễ hiểu. |
+| AC-AUTH-03 | Chơi khách với tên hiển thị 2–24 ký tự (sau trim); tên sai độ dài bị từ chối kèm thông báo. Khách dùng ảnh mặc định. |
+| AC-AUTH-04 | Khách reload hoặc mở tab mới cùng trình duyệt vẫn là cùng một khách. |
+| AC-AUTH-05 | Đăng xuất → token bị vô hiệu ở server; gọi API bằng token cũ trả 401. |
+| AC-AUTH-06 | Token hết hạn được làm mới trong suốt khi đang chơi; không làm mới được thì báo người chơi và giữ chỗ khi đăng nhập lại. |
 | AC-AUTH-07 | Mọi API phòng/game và kết nối WebSocket không có token hợp lệ đều bị từ chối (401 / đóng kết nối). |
 
 ## 2. Tạo phòng (ROOM)
 
 | ID | Tiêu chí |
 |---|---|
-| AC-ROOM-01 | Given đã đăng nhập, When tạo phòng với **tên (bắt buộc)** và **mật khẩu (tuỳ chọn)**, Then vào màn hình phân vai của phòng mới, là chủ phòng, thấy mã phòng và link mời. |
+| AC-ROOM-01 | Tạo phòng với tên (bắt buộc) và mật khẩu (tuỳ chọn) → vào màn hình phân vai, là chủ phòng, thấy mã phòng và link mời. |
 | AC-ROOM-02 | Mã phòng 6 ký tự Crockford Base32 (không có I, L, O, U), duy nhất trong số phòng đang hoạt động (ADR-0009). |
-| AC-ROOM-03 | Lobby hiển thị danh sách người chơi realtime: ai vào/ra thì mọi người thấy trong < 1 s. |
+| AC-ROOM-03 | Danh sách người chơi cập nhật realtime (< 1 s). |
 | AC-ROOM-04 | Phòng có tối đa `maxPlayers` người chơi (8–20, mặc định 12). Người vượt quá nhận "Phòng đã đầy" (`ROOM_FULL`). |
 | AC-ROOM-05 | Chỉ chủ phòng thấy nút "Bắt đầu"; nút bị khoá khi < 8 người chơi hoặc tổng số thẻ vai ≠ số người chơi, có ghi chú lý do. |
-| AC-ROOM-06 | Khi ván đã bắt đầu, người mới vào (đúng mật khẩu nếu có) thành **khán giả**: thấy đầy đủ thông tin người chơi, luôn tắt mic, không hành động, không chat vào kênh chung. |
-| AC-ROOM-07 | Chủ phòng rời lobby → quyền chủ phòng chuyển cho người vào sớm nhất còn lại. Phòng `LOBBY` không hoạt động 2 giờ thì bị xoá (GAME_RULES §6). |
-| AC-ROOM-08 | Một người không thể ở hai phòng cùng lúc; vào phòng mới thì tự rời phòng cũ (ở lobby) hoặc bị hỏi xác nhận (khi đang chơi). |
+| AC-ROOM-06 | Vào phòng khi ván đã bắt đầu (đúng mật khẩu nếu có) → thành khán giả: thấy toàn bộ, luôn tắt mic, không hành động, không chat kênh chung. |
+| AC-ROOM-07 | Chủ phòng rời lobby → quyền chủ phòng chuyển cho người vào sớm nhất còn lại. Phòng `LOBBY` không hoạt động 2 giờ thì bị xoá. |
+| AC-ROOM-08 | Mỗi người tối đa 1 phòng: vào phòng mới khi đang ở lobby khác thì tự rời phòng cũ; đang trong ván thì `409 GAME_IN_PROGRESS`. |
+| AC-ROOM-09 | Cùng một tài khoản mở 2 tab cùng phòng không tạo 2 người chơi; tab mới thay thế kết nối của tab cũ. |
 | AC-ROOM-10 | Phòng có mật khẩu: sai mật khẩu bị báo lỗi; sai 5 lần trong 30 s bị khoá 30 s; mật khẩu không bao giờ hiện trong link, API hay log. |
 | AC-ROOM-11 | Host chọn số lượng từng vai (Sói, Dân ≥ 1; vai độc nhất và Sói nguyền tối đa 1) và thời gian từng pha trong màn hình phân vai. |
 | AC-ROOM-12 | Có chat chữ: mọi người chat ở lobby; ban ngày chỉ người sống không bị câm; người chết và khán giả có kênh riêng. |
-| AC-ROOM-09 | Cùng một tài khoản mở 2 tab cùng phòng không tạo 2 người chơi; tab mới thay thế kết nối của tab cũ. |
 
 ## 3. Mời người chơi (INVITE)
 
 | ID | Tiêu chí |
 |---|---|
-| AC-INV-01 | Nút "Sao chép link" sao chép link dạng `https://<domain>/r/<roomId>` vào clipboard và báo "Đã sao chép". |
-| AC-INV-02 | Mở link mời khi chưa đăng nhập → qua bước đăng nhập/khách → tự vào đúng phòng đó (không về trang chủ). |
+| AC-INV-01 | "Sao chép link" sao chép `https://<domain>/r/<mã>` và báo "Đã sao chép". |
+| AC-INV-02 | Mở link mời khi chưa đăng nhập → đăng nhập/khách → tự vào đúng phòng đó. |
 | AC-INV-03 | Nút "Sao chép mã phòng" sao chép đúng 6 ký tự mã. |
-| AC-INV-05 | Link mời tới phòng đã đóng/không tồn tại → trang "Phòng không tồn tại hoặc đã kết thúc" với nút về trang chủ. |
+| AC-INV-05 | Link tới phòng đã đóng/không tồn tại → trang "Phòng không tồn tại hoặc đã kết thúc" có nút về trang chủ. |
 
-_Sau MVP: mời qua email (nhập nhiều địa chỉ, kiểm định dạng, giới hạn tần suất, escape tên trong nội dung thư)._
+_Sau MVP: mời qua email._
 
 ## 4. Ô tìm kiếm phòng (SEARCH)
 
@@ -62,22 +61,20 @@ Một ô nhập duy nhất chấp nhận **mã phòng** hoặc **link phòng**.
 
 ## 5. Vòng chơi cơ bản (GAME)
 
-Luật chi tiết: `GAME_RULES.md`; test case: `game-rules-test-cases.md`.
-
 | ID | Tiêu chí |
 |---|---|
-| AC-GAME-01 | Khi chủ phòng bắt đầu (≥ 8 người), mỗi người thấy **chỉ vai của mình** (sói thấy thêm đồng đội sói). Bộ vai theo GAME_RULES §1–§2 (Dân, Sói, Sói nguyền, Tiên tri, Bảo vệ, Phù thủy, Thợ săn, Pháp sư câm lặng). |
-| AC-GAME-01d | Người bị Pháp sư câm lặng: cả phòng thấy biểu tượng câm cạnh tên họ suốt ban ngày; họ không nói được (mic bị server tắt) không chat, **không bỏ phiếu**, không dùng khả năng nào (kể cả Thợ săn bắn, host bỏ qua thảo luận); vẫn nghe, xem và rời phòng được. |
-| AC-GAME-01c | Host chọn cách chia vai ở lobby: **Tự lật thẻ** (mặc định) hoặc **Tự động**. Tự lật thẻ: trong 30 s mọi người thấy hàng thẻ úp, mỗi người lấy 1 thẻ và chỉ mình thấy vai; người khác thấy thẻ đã có người lấy. Ai bấm trước được trước. Hết giờ, hệ thống chia thẻ còn lại. |
-| AC-GAME-01b | Trước khi bắt đầu, host chọn quản trò: Tự động (mặc định), một người trong phòng, hoặc bốc thăm. Quản trò là người không nhận vai, thấy toàn bộ ván và có thể kết thúc sớm pha. Mọi người luôn nhận lời dẫn bằng chữ. |
-| AC-GAME-02 | Ván chạy theo state machine ở GAME_RULES §3: `ROLE_REVEAL → NIGHT → NIGHT_WITCH → DAY_ANNOUNCE → DAY_DISCUSSION → DAY_VOTE → VOTE_RESULT → NIGHT…` (+ `HUNTER_SHOT` khi Thợ săn chết) cho tới `ENDED`. Host (chế độ Tự động) hoặc quản trò có thể kết thúc thảo luận sớm. |
+| AC-GAME-01 | Bắt đầu (≥ 8 người chơi) → mỗi người chỉ thấy vai của mình; phe Sói thấy đồng bọn ở `ROLE_REVEAL`. |
+| AC-GAME-01d | Người bị Pháp sư câm: cả phòng thấy biểu tượng câm; suốt buổi sáng đó họ không nói, chat, bầu hay dùng khả năng nào; vẫn nghe, xem, rời phòng được. |
+| AC-GAME-01c | Chia vai: **tự lật thẻ** (mặc định, 30 s, ai bấm trước được trước, hết giờ hệ thống chia phần còn lại) hoặc **tự động**. |
+| AC-GAME-01b | Host chọn quản trò: tự động (mặc định), một người, hoặc bốc thăm. Quản trò là người không nhận vai, thấy toàn bộ ván, kết thúc sớm được pha. Mọi người luôn nhận lời dẫn bằng chữ. |
+| AC-GAME-02 | Ván chạy đúng state machine (GAME_RULES §3), từ `ROLE_PICK`/`ROLE_REVEAL` tới `ENDED`, gồm `NIGHT_WITCH`, `HUNTER_SHOT` khi có. |
 | AC-GAME-03 | Mỗi phase có đồng hồ đếm ngược đồng bộ giữa mọi người (lệch ≤ 1 s); hết giờ server tự chuyển phase. |
-| AC-GAME-04 | Ban đêm: mic của người không phải sói bị tắt và họ không nghe gì; sói chỉ nói/nghe với nhau. Thực thi bằng quyền LiveKit do server cấp, không chỉ ẩn trên UI (GAME_RULES §5). |
-| AC-GAME-05 | Người chết: luôn bị tắt mic, không bỏ phiếu, không dùng kỹ năng; ban ngày nghe/xem được, ban đêm không nghe gì. Vai lộ khi chết nếu `revealRoleOnDeath` bật (mặc định bật, host tắt được ở lobby). |
-| AC-GAME-06 | Kết thúc ván: mọi người thấy phe thắng và vai của tất cả người chơi (bất kể `revealRoleOnDeath`); sau 15 s phòng về lobby để chơi lại. |
+| AC-GAME-04 | Ban đêm: người không phải Sói bị tắt mic và không nghe gì; Sói chỉ nói/nghe với nhau. Thực thi bằng quyền LiveKit do server cấp. |
+| AC-GAME-05 | Người chết: luôn tắt mic, không bầu, không dùng kỹ năng; ban ngày nghe được, ban đêm không. Vai lộ khi chết nếu `revealRoleOnDeath` (mặc định bật). |
+| AC-GAME-06 | Kết thúc ván: mọi người thấy phe thắng và vai của tất cả; sau 15 s phòng về lobby. |
 | AC-GAME-06b | Rời ván giữa chừng = chết (`LEFT`); mất kết nối thì vẫn ở trong ván và chỉ bỏ lượt. |
-| AC-GAME-07 | Mọi hành động không hợp lệ gửi lên server (sai phase, sai vai, người chết, mục tiêu không hợp lệ) bị từ chối, state không đổi. |
-| AC-GAME-08 | Server không bao giờ gửi vai/hành động đêm của người khác xuống client trước khi ván kết thúc (kiểm bằng cách bắt payload WebSocket). |
+| AC-GAME-07 | Mọi hành động không hợp lệ (sai pha, sai vai, đã chết, bị câm, mục tiêu sai) bị từ chối, state không đổi. |
+| AC-GAME-08 | Người chơi không bao giờ nhận vai/hành động đêm của người khác trước khi lộ theo luật (chỉ quản trò là người và khán giả nhận dữ liệu đầy đủ). |
 
 ## 6. Thoại (RTC) — chỉ voice + ảnh đại diện, không video ở MVP
 
@@ -86,7 +83,7 @@ Luật chi tiết: `GAME_RULES.md`; test case: `game-rules-test-cases.md`.
 | AC-RTC-01 | Vào phòng → được hỏi quyền mic (không hỏi camera); từ chối vẫn chơi được (không tiếng). |
 | AC-RTC-02 | Bật/tắt mic của chính mình hoạt động ở lobby và ban ngày (khi còn sống); mỗi người hiển thị bằng ảnh đại diện. |
 | AC-RTC-03 | Có chỉ báo ai đang nói. |
-| AC-RTC-04 | Token LiveKit chỉ cấp cho người trong phòng, hết hạn hợp lý, quyền publish đúng theo trạng thái (sống/chết, ngày/đêm). |
+| AC-RTC-04 | Token LiveKit chỉ cấp cho người trong phòng, hết hạn ngắn, quyền publish theo trạng thái (sống/chết, ngày/đêm, bị câm). |
 | AC-RTC-05 | Hoạt động qua mạng có NAT chặt (TURN) — kiểm thủ công trên 4G trước release. |
 
 ## 7. Phi chức năng (NFR)
