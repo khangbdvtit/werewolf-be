@@ -71,7 +71,7 @@ public class RoomService {
 		for (int i = 0; i < MAX_CREATE_ATTEMPTS; i++) {
 			room.setCode(RoomCode.generate());
 			if (store.createIfAbsent(room)) {
-				store.save(room); // ghi liên kết user → phòng
+				store.link(userId, room.getCode());
 				return detail(room);
 			}
 		}
@@ -113,6 +113,7 @@ public class RoomService {
 			room.getMembers().add(member);
 			var seq = room.nextSeq();
 			store.save(room);
+			store.link(userId, code);
 			events.toRoom(code, seq, "PLAYER_JOINED", new PlayerJoined(memberView(room, member)));
 			return detail(room);
 		});
@@ -131,6 +132,7 @@ public class RoomService {
 			store.clearRoomOf(userId, code);
 			if (room.getMembers().isEmpty()) {
 				store.delete(code);
+				locks.remove(code);
 				if (room.getStatus() == Room.Status.IN_GAME) game.onRoomClosed(code);
 				return null;
 			}
@@ -275,7 +277,7 @@ public class RoomService {
 	}
 
 	private static String code(String raw) {
-		return RoomCode.normalize(raw).orElseThrow(() -> ApiException.notFound("ROOM_NOT_FOUND", "Invalid room code"));
+		return RoomCode.require(raw);
 	}
 
 	private <T> T locked(String code, Supplier<T> action) {
@@ -328,13 +330,14 @@ public class RoomService {
 		});
 	}
 
-	/** Sự kiện công khai có seq của phòng. */
-	public void publish(String code, String type, Object payload) {
-		if (!locks.isHeld(code)) throw new IllegalStateException("publish requires the room lock");
+	/** Giữ chỗ {@code n} seq công khai liên tiếp bằng một lần đọc/ghi phòng; trả seq đầu tiên. */
+	public long reserveSeqs(String code, int n) {
+		if (!locks.isHeld(code)) throw new IllegalStateException("reserveSeqs requires the room lock");
 		var room = load(code);
-		var seq = room.nextSeq();
+		var first = room.getPublicSeq() + 1;
+		room.setPublicSeq(room.getPublicSeq() + n);
 		store.save(room);
-		events.toRoom(code, seq, type, payload);
+		return first;
 	}
 
 	public java.util.List<UUID> spectatorIds(String code) {

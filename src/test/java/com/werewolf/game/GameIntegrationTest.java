@@ -102,7 +102,12 @@ class GameIntegrationTest extends IntegrationTest {
 		Thread.sleep(300);
 
 		body(call(HttpMethod.POST, "/api/v1/rooms/" + t.code() + "/start", t.host().accessToken(), null), 202);
-		assertThat(nextOfType(topic, "GAME_STARTED")).isNotNull();
+		// cả lô sự kiện công khai lúc bắt đầu: đúng thứ tự, seq liên tiếp (giữ chỗ seq một lần cho cả lô)
+		var batch = new ArrayList<Map<String, Object>>();
+		for (Map<String, Object> m; (m = topic.poll(1, TimeUnit.SECONDS)) != null; ) batch.add(m);
+		assertThat(batch).extracting(m -> m.get("type")).startsWith("GAME_STARTED").contains("PHASE_CHANGED");
+		var seqs = batch.stream().map(m -> ((Number) m.get("seq")).longValue()).toList();
+		for (int i = 1; i < seqs.size(); i++) assertThat(seqs.get(i)).isEqualTo(seqs.get(i - 1) + 1);
 		var role = nextOfType(mine, "ROLE_ASSIGNED");
 		assertThat(((Map<String, Object>) role.get("payload")).get("role")).isNotNull();
 

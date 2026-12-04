@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -108,8 +109,9 @@ public class GameService implements GameHooks {
 
 	private void persist(GameState g, Outbox out, long oldVersion) {
 		store.save(g);
-		dispatch(g, out);
-		sendViews(g);
+		var spectators = rooms.spectatorIds(g.getRoomCode());
+		dispatch(g, out, spectators);
+		sendViews(g, spectators);
 		if (g.getVersion() != oldVersion) schedule(g);
 	}
 
@@ -125,15 +127,19 @@ public class GameService implements GameHooks {
 		rooms.returnToLobby(code);
 	}
 
-	private void dispatch(GameState g, Outbox out) {
+	/** Gửi theo đúng thứ tự engine ghi; seq công khai giữ chỗ một lần cho cả lô. */
+	private void dispatch(GameState g, Outbox out, List<UUID> spectators) {
 		var code = g.getRoomCode();
+		var publicCount = (int) out.items.stream().filter(o -> o.to() == Outbox.To.PUBLIC).count();
+		var seq = publicCount == 0 ? 0 : rooms.reserveSeqs(code, publicCount);
+		var viewers = viewers(g, spectators);
 		for (var o : out.items) {
 			switch (o.to()) {
-				case PUBLIC -> rooms.publish(code, o.type(), o.payload());
+				case PUBLIC -> events.toRoom(code, seq++, o.type(), o.payload());
 				case USERS -> o.users().forEach(u -> events.toUser(u, code, o.type(), o.payload()));
-				case VIEWERS -> viewers(g).forEach(u -> events.toUser(u, code, o.type(), o.payload()));
+				case VIEWERS -> viewers.forEach(u -> events.toUser(u, code, o.type(), o.payload()));
 				case GHOSTS -> {
-					var to = new LinkedHashSet<>(viewers(g));
+					var to = new LinkedHashSet<>(viewers);
 					to.addAll(engine.deadPlayers(g));
 					to.forEach(u -> events.toUser(u, code, o.type(), o.payload()));
 				}
@@ -142,17 +148,17 @@ public class GameService implements GameHooks {
 	}
 
 	/** Quản trò là người + khán giả: luôn thấy toàn bộ vai (§1.1, §4.2). */
-	private java.util.List<UUID> viewers(GameState g) {
-		var ids = new ArrayList<>(rooms.spectatorIds(g.getRoomCode()));
+	private List<UUID> viewers(GameState g, List<UUID> spectators) {
+		var ids = new ArrayList<>(spectators);
 		if (g.getNarratorId() != null) ids.add(g.getNarratorId());
 		return ids;
 	}
 
-	private void sendViews(GameState g) {
+	private void sendViews(GameState g, List<UUID> spectators) {
 		var view = engine.fullView(g);
 		var code = g.getRoomCode();
 		if (g.getNarratorId() != null) events.toUser(g.getNarratorId(), code, "NARRATOR_VIEW", view);
-		rooms.spectatorIds(code).forEach(u -> events.toUser(u, code, "SPECTATOR_VIEW", view));
+		spectators.forEach(u -> events.toUser(u, code, "SPECTATOR_VIEW", view));
 	}
 
 	@EventListener(ApplicationReadyEvent.class)
@@ -178,7 +184,7 @@ public class GameService implements GameHooks {
 		var g = store.find(code).orElseThrow(() -> GameEngine.bad("PHASE_MISMATCH", "No game is running"));
 		var out = new Outbox();
 		engine.chat(g, userId, text, channel, spectator, out);
-		dispatch(g, out);
+		dispatch(g, out, rooms.spectatorIds(code));
 	}
 
 	@Override
@@ -194,10 +200,5 @@ public class GameService implements GameHooks {
 	@Override
 	public void onRoomClosed(String code) {
 		store.delete(code);
-	}
-
-	// cho test: chạy timer ngay thay vì chờ
-	void forceAdvance(String code) {
-		store.find(code).ifPresent(g -> onTimer(code, g.getVersion()));
 	}
 }

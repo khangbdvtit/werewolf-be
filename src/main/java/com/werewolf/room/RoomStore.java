@@ -15,6 +15,8 @@ import tools.jackson.databind.json.JsonMapper;
 class RoomStore {
 
 	static final Duration TTL = Duration.ofHours(2);
+	/** Dài hơn mọi ván: không cần gia hạn mỗi lần ghi phòng; liên kết trỏ tới phòng đã hết hạn bị bỏ qua khi đọc. */
+	private static final Duration LINK_TTL = Duration.ofHours(24);
 
 	private final StringRedisTemplate redis;
 	private final JsonMapper json;
@@ -33,10 +35,13 @@ class RoomStore {
 		return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(roomKey(room.getCode()), json.writeValueAsString(room), TTL));
 	}
 
-	/** Ghi phòng và gia hạn TTL cho cả phòng lẫn liên kết user → phòng của mọi thành viên. */
 	void save(Room room) {
 		redis.opsForValue().set(roomKey(room.getCode()), json.writeValueAsString(room), TTL);
-		room.getMembers().forEach(m -> redis.opsForValue().set(userKey(m.userId()), room.getCode(), TTL));
+	}
+
+	/** Liên kết user → phòng; chỉ ghi khi vào phòng (tạo hoặc join). */
+	void link(UUID userId, String code) {
+		redis.opsForValue().set(userKey(userId), code, LINK_TTL);
 	}
 
 	void delete(String code) {

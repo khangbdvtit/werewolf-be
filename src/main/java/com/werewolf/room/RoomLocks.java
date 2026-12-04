@@ -32,6 +32,11 @@ public class RoomLocks {
 		});
 	}
 
+	/** Gọi khi phòng đóng (đang giữ lock); người đang chờ lock cũ sẽ thấy phòng không còn. */
+	void remove(String code) {
+		locks.remove(code);
+	}
+
 	boolean isHeld(String code) {
 		var lock = locks.get(code);
 		return lock != null && lock.isHeldByCurrentThread();
