@@ -210,8 +210,12 @@ public class RoomService {
 				.flatMap(r -> r.member(userId)).ifPresent(m -> game.afterSync(code, userId, m.spectator())));
 	}
 
-	boolean isMember(String code, UUID userId) {
+	public boolean isMember(String code, UUID userId) {
 		return store.find(code).map(r -> r.isMember(userId)).orElse(false);
+	}
+
+	public boolean exists(String code) {
+		return store.find(code).isPresent();
 	}
 
 	void onConnectionChanged(UUID userId, boolean connected) {

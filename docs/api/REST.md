@@ -15,7 +15,8 @@ Cột **Có** trong mục lục: ✅ đã hiện thực ở BE, ⏳ chưa.
 | (sprint 2) tên phòng bắt buộc, mật khẩu, `roleCounts`, khán giả, ảnh mặc định, chat LOBBY | ✅ |
 | `POST /rooms`, `GET /rooms/lookup`, `GET /rooms/{code}`, `POST /rooms/{code}/join`, `POST /rooms/{code}/leave`, `PATCH /rooms/{code}/settings` | ✅ |
 | `POST /rooms/{code}/start` | ✅ |
-| `POST /rooms/{code}/kick`, `POST /rooms/{code}/rtc-token` | ⏳ |
+| `POST /rooms/{code}/kick` | ⏳ |
+| `POST /rooms/{code}/rtc-token` | ✅ |
 
 ## Lỗi
 
@@ -168,7 +169,7 @@ Body `{ "userId": "..." }` → `204`.
 → `202`. Kết quả đến qua WebSocket (`GAME_STARTED`). Lỗi: `NOT_ENOUGH_PLAYERS` (< 8 người chơi, không tính quản trò là người), `ROLE_COUNT_MISMATCH`, `GAME_IN_PROGRESS`.
 > Bắt đầu ván qua REST để có mã lỗi đồng bộ; mọi hành động *trong* ván đi qua STOMP.
 
-## RTC ⏳ (hợp đồng đã chốt, BE đang hiện thực)
+## RTC
 
 ### `POST /rooms/{code}/rtc-token` (thành viên phòng hoặc khán giả; không body)
 `200`:

@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
@@ -40,13 +41,15 @@ public class GameService implements GameHooks {
 	private final RoomLocks locks;
 	private final GameStore store;
 	private final EventSender events;
+	private final ApplicationEventPublisher publisher;
 	private final Random random = new SecureRandom();
 	private final GameEngine engine = new GameEngine(Clock.systemUTC(), random);
 	// shortcut: timer trong JVM, chỉ 1 instance BE; restart thì khôi phục từ endsAt trong Redis (recoverTimers)
 	private final ScheduledExecutorService timers = Executors.newScheduledThreadPool(1, Thread.ofVirtual().factory());
 	private final Map<String, ScheduledFuture<?>> pending = new ConcurrentHashMap<>();
 
-	GameService(RoomService rooms, RoomLocks locks, GameStore store, EventSender events) {
+	GameService(RoomService rooms, RoomLocks locks, GameStore store, EventSender events, ApplicationEventPublisher publisher) {
+		this.publisher = publisher;
 		this.rooms = rooms;
 		this.locks = locks;
 		this.store = store;
@@ -125,6 +128,7 @@ public class GameService implements GameHooks {
 		var spectators = rooms.spectatorIds(g.getRoomCode());
 		dispatch(g, out, spectators);
 		sendViews(g, spectators);
+		publisher.publishEvent(new Voice.Changed(g.getRoomCode(), voices(g, spectators)));
 		if (g.getVersion() != oldVersion) schedule(g);
 	}
 
@@ -138,6 +142,7 @@ public class GameService implements GameHooks {
 
 	private void close(String code) {
 		cancelTimer(code);
+		publisher.publishEvent(new Voice.Changed(code, Map.of()));
 		store.delete(code);
 		rooms.returnToLobby(code);
 	}
@@ -186,6 +191,41 @@ public class GameService implements GameHooks {
 		for (var code : store.allCodes()) store.find(code).ifPresent(this::schedule);
 	}
 
+	/** Quyền mic/nghe của mọi người trong ván (GAME_RULES §5); rỗng nếu không có ván. */
+	public Map<UUID, Voice> voices(String code) {
+		return store.find(code).map(g -> voices(g, rooms.spectatorIds(code))).orElse(Map.of());
+	}
+
+	Map<UUID, Voice> voices(GameState g, List<UUID> spectators) {
+		var phase = g.getPhase();
+		var night = phase == Phase.NIGHT || phase == Phase.NIGHT_WITCH;
+		var ended = phase == Phase.ENDED;
+		var all = new java.util.HashMap<UUID, Voice>();
+		for (var p : g.getPlayers()) {
+			if (p.isLeft()) {
+				all.put(p.getId(), new Voice(null, null)); // rời giữa ván: bị gỡ khỏi cả hai kênh
+			} else if (p.isAlive()) {
+				var talk = !phase.isDay() || !p.getId().equals(g.getSilencedToday());
+				var main = night ? new Voice.Grant(false, false) : new Voice.Grant(talk, true);
+				var wolf = p.getRole() != null && p.getRole().wolfSide && !ended
+						? (night ? new Voice.Grant(true, true) : new Voice.Grant(false, false)) : null;
+				all.put(p.getId(), new Voice(main, wolf));
+			} else {
+				all.put(p.getId(), new Voice(ghost(phase), null));
+			}
+		}
+		spectators.forEach(u -> all.put(u, new Voice(ghost(phase), null)));
+		// Quản trò là người: nghe và nói ở cả hai kênh mọi pha (không phải người chơi trong g.players)
+		if (g.getNarratorId() != null) all.put(g.getNarratorId(), new Voice(new Voice.Grant(true, true), new Voice.Grant(true, true)));
+		return all;
+	}
+
+	/** Người chết / khán giả: không bao giờ phát; nghe ban ngày, hết ván nói + nghe tất cả. */
+	private static Voice.Grant ghost(Phase phase) {
+		if (phase == Phase.ENDED) return new Voice.Grant(true, true);
+		return new Voice.Grant(false, !(phase == Phase.NIGHT || phase == Phase.NIGHT_WITCH));
+	}
+
 	// ---------------------------------------------------------------- GameHooks (đang giữ lock phòng)
 
 	@Override
@@ -220,6 +260,7 @@ public class GameService implements GameHooks {
 	@Override
 	public void onRoomClosed(String code) {
 		cancelTimer(code);
+		publisher.publishEvent(new Voice.Changed(code, Map.of()));
 		store.delete(code);
 	}
 }

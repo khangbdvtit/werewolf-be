@@ -101,7 +101,7 @@ LOBBY ─start (host, ≥8 người chơi)─▶ [ROLE_PICK 30s nếu PICK] ─�
 
 - `day` bắt đầu từ 1 ở đêm đầu tiên và tăng khi bước sang `NIGHT` mới.
 - Mọi chuyển pha do **server** quyết định (timer hoặc điều kiện "mọi người đã hành động"). Client không bao giờ yêu cầu đổi pha, trừ `SKIP_DISCUSSION` (host khi `AUTO`, hoặc quản trò) và `ADVANCE_PHASE` (chỉ quản trò là người).
-- Mỗi chuyển pha: tăng `version` trong Redis → phát `PHASE_CHANGED` → `rtc` cập nhật quyền mic (⏳ chưa có `rtc`).
+- Mỗi chuyển pha: tăng `version` trong Redis → phát `PHASE_CHANGED` → `rtc` cập nhật quyền mic (đã có).
 
 ### 3.1 Giải quyết đêm (theo thứ tự)
 

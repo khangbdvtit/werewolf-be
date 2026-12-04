@@ -1,6 +1,6 @@
 # WebSocket (STOMP) contract — v1
 
-Đã hiện thực ở BE (sprint 3): toàn bộ sự kiện và hành động trong tài liệu này, **trừ** quyền mic trên LiveKit (`rtc`, ⏳). Tới khi có `rtc`, FE tự tắt mic theo pha/câm như một biện pháp tạm.
+Đã hiện thực ở BE (sprint 3): toàn bộ sự kiện và hành động trong tài liệu này và quyền mic trên LiveKit (`rtc`, xem REST.md mục RTC).
 
 ## Kết nối
 
