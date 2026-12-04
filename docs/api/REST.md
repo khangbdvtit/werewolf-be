@@ -46,6 +46,7 @@ Theo RFC 9457 (`application/problem+json`, Spring `ProblemDetail`), luôn có `c
 | `NOT_ENOUGH_PLAYERS` | 409 | Bắt đầu khi < 8 người chơi |
 | `ROLE_COUNT_MISMATCH` | 409 | Bắt đầu khi tổng số thẻ vai ≠ số người chơi |
 | `RATE_LIMITED` | 429 | Quá nhiều request (hiện dùng cho: sai mật khẩu phòng 5 lần) |
+| `RTC_UNAVAILABLE` | 503 | Chưa cấu hình LiveKit (thiếu `LIVEKIT_*`), không cấp được token voice |
 
 ## Kiểu dữ liệu dùng chung
 
@@ -167,18 +168,25 @@ Body `{ "userId": "..." }` → `204`.
 → `202`. Kết quả đến qua WebSocket (`GAME_STARTED`). Lỗi: `NOT_ENOUGH_PLAYERS` (< 8 người chơi, không tính quản trò là người), `ROLE_COUNT_MISMATCH`, `GAME_IN_PROGRESS`.
 > Bắt đầu ván qua REST để có mã lỗi đồng bộ; mọi hành động *trong* ván đi qua STOMP.
 
-## RTC ⏳
+## RTC ⏳ (hợp đồng đã chốt, BE đang hiện thực)
 
-### `POST /rooms/{code}/rtc-token` (thành viên phòng)
+### `POST /rooms/{code}/rtc-token` (thành viên phòng hoặc khán giả; không body)
+`200`:
 ```json
 {
-  "url": "wss://livekit.example.com",
+  "url": "wss://<project>.livekit.cloud",
   "identity": "<userId>",
+  "canPublish": true,
   "room":     { "roomName": "room-K7Q2MX",        "token": "<LiveKit JWT>" },
   "wolfRoom": { "roomName": "room-K7Q2MX-wolves", "token": "<LiveKit JWT>" }
 }
 ```
-Chỉ audio (không video). `wolfRoom` chỉ có khi người gọi là Sói còn sống hoặc là quản trò (người) trong ván đang chạy, ngược lại `null`. FE gọi lại endpoint này sau `GAME_STARTED`. Token hạn 6 giờ. Quyền publish/subscribe do BE cập nhật qua LiveKit server API mỗi khi đổi pha (xem `infra/README.md` §2).
+- Chỉ audio. Token hạn 6 giờ, `canPublishData=false`, `canPublishSources=[MICROPHONE]`. `canPublish` ở token = quyền tại thời điểm cấp: `false` với khán giả, người chết, người đang bị Pháp sư câm (và `false` ban đêm với người không phải Sói). Chỉ để FE hiển thị nút mic; **quyền thật do BE đặt trên LiveKit** mỗi khi đổi pha (client sửa gì cũng vô hiệu).
+- `wolfRoom` chỉ có (khác `null`) khi người gọi là Sói còn sống hoặc quản trò là người, trong ván đang chạy; ngược lại `null`.
+- Khi nào gọi: vào phòng, sau `GAME_STARTED`, và sau `ROLE_ASSIGNED` mới (vd. bị Sói nguyền). Không cần gọi lại mỗi pha: FE giữ kết nối, BE đổi quyền trên cùng participant; FE chỉ theo dõi sự kiện `ParticipantPermissionsChanged` của livekit-client để bật/tắt nút mic. Gọi lại khi token sắp hết hạn hoặc kết nối bị đóng.
+- Lỗi: `401 UNAUTHENTICATED`, `403 FORBIDDEN` (không ở trong phòng), `404 ROOM_NOT_FOUND`, `503 RTC_UNAVAILABLE` (chưa cấu hình LiveKit; FE hiện "chưa có voice", game vẫn chơi được).
+- Cấu hình BE: biến môi trường `LIVEKIT_URL` (`wss://…livekit.cloud`; BE tự suy ra `https://…` cho server API), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`. Không commit secret (`.env` đã nằm trong `.gitignore`).
+- Ma trận quyền theo pha: `GAME_RULES.md` §5 và `infra/README.md` §2.
 
 ## Ngoài MVP
 - `POST /rooms/{code}/invites` — mời qua email (MVP chỉ copy link/mã).
