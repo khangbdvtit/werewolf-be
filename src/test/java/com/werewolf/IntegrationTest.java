@@ -21,7 +21,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+// .env của máy dev có thể bật Google thật: test luôn dùng token mock
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {"app.google.mock=true", "app.google.client-id="})
 @AutoConfigureMockMvc
 public abstract class IntegrationTest {
 

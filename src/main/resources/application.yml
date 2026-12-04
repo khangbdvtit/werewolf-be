@@ -3,6 +3,9 @@
 spring:
   application:
     name: werewolf-be
+  # .env ở thư mục chạy (không commit) được đọc như file properties; biến môi trường thật vẫn thắng.
+  config:
+    import: optional:file:.env[.properties]
   threads:
     virtual:
       enabled: true

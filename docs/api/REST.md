@@ -111,10 +111,14 @@ type Role = "WEREWOLF" | "CURSED_WOLF" | "SEER" | "BODYGUARD" | "WITCH" | "HUNTE
 ## Auth
 
 ### `POST /auth/google` — public
-Body `{ "idToken": "<Google ID token>" }` → `200 AuthResponse`. Tạo user nếu chưa có (khoá theo Google `sub`).
+Body `{ "idToken": "<Google ID token>" }` → `200 AuthResponse` (cùng kiểu với khách: access + refresh token của app, ký bằng `JWT_SECRET`).
 
-**Chế độ mock** (`APP_AUTH_GOOGLE_MOCK=true`, mặc định ở dev cho tới khi có Client ID thật): `idToken` có dạng
-`mock:<sub>:<displayName>[:<email>]`, ví dụ `mock:alice:Alice`. Cùng `<sub>` → cùng user. Sai dạng → `401 INVALID_GOOGLE_TOKEN`. Ở production cờ này phải tắt; khi tắt, BE verify ID token thật bằng JWKS của Google (`iss`, `aud` = `GOOGLE_CLIENT_ID`, `exp`).
+**Chế độ thật** (`APP_AUTH_GOOGLE_MOCK=false` + `GOOGLE_CLIENT_ID`): FE lấy ID token bằng Google Identity Services ("Sign in with Google", trường `credential` trong callback, cùng Client ID với `VITE_GOOGLE_CLIENT_ID`) và gửi nguyên chuỗi lên đây. BE kiểm chữ ký theo JWKS của Google, `iss` ∈ {`accounts.google.com`, `https://accounts.google.com`}, `aud` = `GOOGLE_CLIENT_ID`, `exp` chưa qua. Sai bất kỳ điều nào → `401 INVALID_GOOGLE_TOKEN`. FE không cần Client Secret.
+
+User: khoá theo Google `sub`; lần đầu tạo user `kind: "GOOGLE"` với tên Google. Mỗi lần đăng nhập cập nhật email và ảnh (`picture`) từ Google; **tên không bị ghi đè** (người dùng có thể đã đổi tên trong app). Đăng nhập khách (`/auth/guest`) vẫn giữ nguyên.
+
+**Chế độ mock** (`APP_AUTH_GOOGLE_MOCK=true`, mặc định khi không cấu hình; test luôn dùng): `idToken` có dạng
+`mock:<sub>:<displayName>[:<email>]`, ví dụ `mock:alice:Alice`. Cùng `<sub>` → cùng user. Sai dạng → `401 INVALID_GOOGLE_TOKEN`. Production phải tắt cờ này.
 
 ### `POST /auth/guest` — public
 Body `{ "displayName": "Mèo Đen" }` → `200 AuthResponse`.

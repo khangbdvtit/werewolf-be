@@ -3,6 +3,7 @@ package com.werewolf.auth;
 import com.werewolf.common.config.AppProperties;
 import com.werewolf.common.error.ApiException;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -27,17 +28,20 @@ class GoogleIdTokenVerifier {
 	private final boolean mock;
 	private final NimbusJwtDecoder decoder;
 
+	@Autowired
 	GoogleIdTokenVerifier(AppProperties props) {
-		this.mock = props.google().mock();
-		if (mock) {
-			this.decoder = null;
-			return;
-		}
-		var clientId = props.google().clientId();
+		this(props.google().mock(), props.google().clientId(),
+				props.google().mock() ? null : NimbusJwtDecoder.withJwkSetUri(GOOGLE_JWKS).build());
+	}
+
+	/** Test truyền decoder dùng khoá tự tạo thay cho JWKS của Google; luật iss/aud/exp giữ nguyên. */
+	GoogleIdTokenVerifier(boolean mock, String clientId, NimbusJwtDecoder decoder) {
+		this.mock = mock;
+		this.decoder = decoder;
+		if (mock) return;
 		if (clientId == null || clientId.isBlank()) {
 			throw new IllegalStateException("GOOGLE_CLIENT_ID is required when APP_AUTH_GOOGLE_MOCK=false");
 		}
-		this.decoder = NimbusJwtDecoder.withJwkSetUri(GOOGLE_JWKS).build();
 		OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
 				new JwtTimestampValidator(),
 				new JwtClaimValidator<String>("iss", GOOGLE_ISSUERS::contains),
