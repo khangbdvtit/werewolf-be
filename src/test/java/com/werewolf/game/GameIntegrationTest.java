@@ -1,6 +1,7 @@
 package com.werewolf.game;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.werewolf.IntegrationTest;
 import com.werewolf.room.Role;
@@ -129,6 +130,12 @@ class GameIntegrationTest extends IntegrationTest {
 		assertThat(g.getPlayers()).hasSize(8).noneMatch(p -> p.getId().toString().equals(t.host().userId()));
 		var wolves = g.getPlayers().stream().filter(p -> p.getRole() == Role.WEREWOLF).map(GameState.Player::getId).toList();
 		assertThat(wolves).hasSize(2);
+
+		// hành động sai bị từ chối; bản trong bộ nhớ bị bỏ và đọc lại từ Redis, ván chạy tiếp bình thường
+		var someone = g.getPlayers().getFirst().getId();
+		assertThatThrownBy(() -> games.act(t.code(), someone, new GameAction("VOTE", someone, null, null, null, null, null)))
+				.hasFieldOrPropertyWithValue("code", "PHASE_MISMATCH");
+		assertThat(state(t).getPhase()).isEqualTo(Phase.ROLE_REVEAL);
 
 		for (var wolf : wolves) {
 			while (state(t).getPhase() != Phase.DAY_VOTE) advance(t);

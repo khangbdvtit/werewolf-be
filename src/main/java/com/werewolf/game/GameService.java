@@ -14,7 +14,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
@@ -41,6 +44,7 @@ public class GameService implements GameHooks {
 	private final GameEngine engine = new GameEngine(Clock.systemUTC(), random);
 	// shortcut: timer trong JVM, chỉ 1 instance BE; restart thì khôi phục từ endsAt trong Redis (recoverTimers)
 	private final ScheduledExecutorService timers = Executors.newScheduledThreadPool(1, Thread.ofVirtual().factory());
+	private final Map<String, ScheduledFuture<?>> pending = new ConcurrentHashMap<>();
 
 	GameService(RoomService rooms, RoomLocks locks, GameStore store, EventSender events) {
 		this.rooms = rooms;
@@ -78,7 +82,7 @@ public class GameService implements GameHooks {
 
 	/** SEND /app/rooms/{code}/actions. */
 	void act(String code, UUID userId, GameAction action) {
-		locks.run(code, () -> {
+		locks.run(code, () -> withEvictOnError(code, () -> {
 			var g = store.find(code).orElseThrow(() -> GameEngine.bad("PHASE_MISMATCH", "No game is running"));
 			if (g.getPhase() == Phase.ENDED && "ADVANCE_PHASE".equals(action.type()) && userId.equals(g.getNarratorId())) {
 				close(code);
@@ -88,12 +92,21 @@ public class GameService implements GameHooks {
 			var out = new Outbox();
 			engine.handle(g, userId, action, out);
 			persist(g, out, version);
-		});
+		}));
+	}
+
+	private void withEvictOnError(String code, Runnable action) {
+		try {
+			action.run();
+		} catch (RuntimeException e) {
+			store.evict(code);
+			throw e;
+		}
 	}
 
 	private void onTimer(String code, long version) {
 		try {
-			locks.run(code, () -> store.find(code).filter(g -> g.getVersion() == version).ifPresent(g -> {
+			locks.run(code, () -> withEvictOnError(code, () -> store.find(code).filter(g -> g.getVersion() == version).ifPresent(g -> {
 				if (g.getPhase() == Phase.ENDED) {
 					close(code);
 					return;
@@ -101,7 +114,7 @@ public class GameService implements GameHooks {
 				var out = new Outbox();
 				engine.advance(g, out);
 				persist(g, out, version);
-			}));
+			})));
 		} catch (RuntimeException e) {
 			log.error("Game timer failed for room {}", code, e);
 		}
@@ -119,10 +132,12 @@ public class GameService implements GameHooks {
 		var delay = Math.max(0, Duration.between(Instant.now(), g.getEndsAt()).toMillis());
 		var code = g.getRoomCode();
 		var version = g.getVersion();
-		timers.schedule(() -> onTimer(code, version), delay, TimeUnit.MILLISECONDS);
+		var previous = pending.put(code, timers.schedule(() -> onTimer(code, version), delay, TimeUnit.MILLISECONDS));
+		if (previous != null) previous.cancel(false);
 	}
 
 	private void close(String code) {
+		cancelTimer(code);
 		store.delete(code);
 		rooms.returnToLobby(code);
 	}
@@ -161,6 +176,11 @@ public class GameService implements GameHooks {
 		spectators.forEach(u -> events.toUser(u, code, "SPECTATOR_VIEW", view));
 	}
 
+	private void cancelTimer(String code) {
+		var f = pending.remove(code);
+		if (f != null) f.cancel(false);
+	}
+
 	@EventListener(ApplicationReadyEvent.class)
 	void recoverTimers() {
 		for (var code : store.allCodes()) store.find(code).ifPresent(this::schedule);
@@ -189,16 +209,17 @@ public class GameService implements GameHooks {
 
 	@Override
 	public void onLeave(String code, UUID userId) {
-		store.find(code).ifPresent(g -> {
+		withEvictOnError(code, () -> store.find(code).ifPresent(g -> {
 			var version = g.getVersion();
 			var out = new Outbox();
 			engine.onLeave(g, userId, out);
 			persist(g, out, version);
-		});
+		}));
 	}
 
 	@Override
 	public void onRoomClosed(String code) {
+		cancelTimer(code);
 		store.delete(code);
 	}
 }
