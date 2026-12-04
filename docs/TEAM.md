@@ -20,9 +20,9 @@ Mỗi vai là một subagent (`.claude/agents/*.md`), đặt ở repo nơi vai �
 | `tech-lead` | werewolf-be | opus | Quyết định kiến trúc, review cắt ngang: cần suy luận sâu nhất |
 | `backend` | werewolf-be | sonnet | Viết code nhiều, cần nhanh và chính xác |
 | `rtc-infra` | werewolf-be | sonnet | Cấu hình + CI, khối lượng vừa |
-| `qa` | werewolf-be | sonnet | Đối chiếu luật/hợp đồng, viết test |
+| `qa` | werewolf-be | haiku | Đối chiếu luật/hợp đồng, viết test case theo tài liệu có sẵn |
 | `frontend` | werewolf-fe | sonnet | Viết code nhiều |
-| `designer` | werewolf-fe | sonnet | Đặc tả UI, tokens |
+| `designer` | werewolf-fe | haiku | Đặc tả UI, tokens |
 
 Đổi model: sửa dòng `model:` trong file agent.
 
