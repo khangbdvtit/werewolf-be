@@ -1,5 +1,6 @@
 package com.werewolf.game;
 
+import com.werewolf.room.RoomCode;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,6 +23,6 @@ class GameController {
 	@PostMapping("/api/v1/rooms/{code}/start")
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void start(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
-		games.start(code.toUpperCase(), UUID.fromString(jwt.getSubject()));
+		games.start(RoomCode.require(code), UUID.fromString(jwt.getSubject()));
 	}
 }

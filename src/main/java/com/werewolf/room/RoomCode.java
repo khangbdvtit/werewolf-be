@@ -1,12 +1,13 @@
 package com.werewolf.room;
 
+import com.werewolf.common.error.ApiException;
 import java.net.URI;
 import java.security.SecureRandom;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** Mã phòng 6 ký tự Crockford Base32 (ADR-0009): sinh, chuẩn hoá, tách từ link. */
-final class RoomCode {
+public final class RoomCode {
 
 	static final String ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 	private static final Pattern VALID = Pattern.compile("[0-9A-HJKMNP-TV-Z]{6}");
@@ -26,6 +27,11 @@ final class RoomCode {
 		var code = raw.replaceAll("[\\s-]", "").toUpperCase()
 				.replace('O', '0').replace('I', '1').replace('L', '1');
 		return VALID.matcher(code).matches() ? Optional.of(code) : Optional.empty();
+	}
+
+	/** Mã trong URL/destination: chuẩn hoá hoặc 404 ROOM_NOT_FOUND. */
+	public static String require(String raw) {
+		return normalize(raw).orElseThrow(() -> ApiException.notFound("ROOM_NOT_FOUND", "Invalid room code"));
 	}
 
 	/** Chuỗi trong ô tìm kiếm: mã, hoặc link có path {@code /r/<code>} hoặc query {@code room=<code>}. */
