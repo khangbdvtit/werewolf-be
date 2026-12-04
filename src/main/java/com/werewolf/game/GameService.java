@@ -1,0 +1,203 @@
+package com.werewolf.game;
+
+import com.werewolf.common.error.ApiException;
+import com.werewolf.common.realtime.EventSender;
+import com.werewolf.room.GameHooks;
+import com.werewolf.room.RoomLocks;
+import com.werewolf.room.RoomService;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.Random;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+
+/**
+ * Nối engine với hạ tầng: lock phòng, lưu Redis, hẹn giờ, gửi STOMP. Mỗi thao tác: lock → load → engine → save →
+ * gửi sự kiện → hẹn giờ pha mới (nếu pha đổi). Timer cũ thấy {@code version} lệch thì bỏ qua.
+ */
+@Service
+public class GameService implements GameHooks {
+
+	private static final Logger log = LoggerFactory.getLogger(GameService.class);
+	static final int MIN_PLAYERS = 8;
+
+	private final RoomService rooms;
+	private final RoomLocks locks;
+	private final GameStore store;
+	private final EventSender events;
+	private final Random random = new SecureRandom();
+	private final GameEngine engine = new GameEngine(Clock.systemUTC(), random);
+	// shortcut: timer trong JVM, chỉ 1 instance BE; restart thì khôi phục từ endsAt trong Redis (recoverTimers)
+	private final ScheduledExecutorService timers = Executors.newScheduledThreadPool(1, Thread.ofVirtual().factory());
+
+	GameService(RoomService rooms, RoomLocks locks, GameStore store, EventSender events) {
+		this.rooms = rooms;
+		this.locks = locks;
+		this.store = store;
+		this.events = events;
+	}
+
+	/** POST /rooms/{code}/start (§2). */
+	void start(String code, UUID userId) {
+		locks.run(code, () -> {
+			var info = rooms.prepareStart(code, userId);
+			var members = info.members();
+			var narrator = info.settings().narrator();
+			UUID narratorId = switch (narrator.mode()) {
+				case AUTO -> null;
+				case PLAYER -> narrator.playerId();
+				case RANDOM -> members.get(random.nextInt(members.size())).id();
+			};
+			var seats = members.stream().filter(m -> !m.id().equals(narratorId))
+					.map(m -> new GameEngine.Seat(m.id(), m.displayName())).toList();
+			if (seats.size() < MIN_PLAYERS) {
+				throw ApiException.conflict("NOT_ENOUGH_PLAYERS", "Need at least " + MIN_PLAYERS + " players");
+			}
+			int cards = info.settings().roleCounts().values().stream().mapToInt(Integer::intValue).sum();
+			if (cards != seats.size()) {
+				throw ApiException.conflict("ROLE_COUNT_MISMATCH", cards + " role cards for " + seats.size() + " players");
+			}
+			rooms.markInGame(code);
+			var out = new Outbox();
+			var g = engine.create(code, seats, narratorId, info.hostId(), info.settings(), out);
+			persist(g, out, -1);
+		});
+	}
+
+	/** SEND /app/rooms/{code}/actions. */
+	void act(String code, UUID userId, GameAction action) {
+		locks.run(code, () -> {
+			var g = store.find(code).orElseThrow(() -> GameEngine.bad("PHASE_MISMATCH", "No game is running"));
+			if (g.getPhase() == Phase.ENDED && "ADVANCE_PHASE".equals(action.type()) && userId.equals(g.getNarratorId())) {
+				close(code);
+				return;
+			}
+			var version = g.getVersion();
+			var out = new Outbox();
+			engine.handle(g, userId, action, out);
+			persist(g, out, version);
+		});
+	}
+
+	private void onTimer(String code, long version) {
+		try {
+			locks.run(code, () -> store.find(code).filter(g -> g.getVersion() == version).ifPresent(g -> {
+				if (g.getPhase() == Phase.ENDED) {
+					close(code);
+					return;
+				}
+				var out = new Outbox();
+				engine.advance(g, out);
+				persist(g, out, version);
+			}));
+		} catch (RuntimeException e) {
+			log.error("Game timer failed for room {}", code, e);
+		}
+	}
+
+	private void persist(GameState g, Outbox out, long oldVersion) {
+		store.save(g);
+		dispatch(g, out);
+		sendViews(g);
+		if (g.getVersion() != oldVersion) schedule(g);
+	}
+
+	private void schedule(GameState g) {
+		var delay = Math.max(0, Duration.between(Instant.now(), g.getEndsAt()).toMillis());
+		var code = g.getRoomCode();
+		var version = g.getVersion();
+		timers.schedule(() -> onTimer(code, version), delay, TimeUnit.MILLISECONDS);
+	}
+
+	private void close(String code) {
+		store.delete(code);
+		rooms.returnToLobby(code);
+	}
+
+	private void dispatch(GameState g, Outbox out) {
+		var code = g.getRoomCode();
+		for (var o : out.items) {
+			switch (o.to()) {
+				case PUBLIC -> rooms.publish(code, o.type(), o.payload());
+				case USERS -> o.users().forEach(u -> events.toUser(u, code, o.type(), o.payload()));
+				case VIEWERS -> viewers(g).forEach(u -> events.toUser(u, code, o.type(), o.payload()));
+				case GHOSTS -> {
+					var to = new LinkedHashSet<>(viewers(g));
+					to.addAll(engine.deadPlayers(g));
+					to.forEach(u -> events.toUser(u, code, o.type(), o.payload()));
+				}
+			}
+		}
+	}
+
+	/** Quản trò là người + khán giả: luôn thấy toàn bộ vai (§1.1, §4.2). */
+	private java.util.List<UUID> viewers(GameState g) {
+		var ids = new ArrayList<>(rooms.spectatorIds(g.getRoomCode()));
+		if (g.getNarratorId() != null) ids.add(g.getNarratorId());
+		return ids;
+	}
+
+	private void sendViews(GameState g) {
+		var view = engine.fullView(g);
+		var code = g.getRoomCode();
+		if (g.getNarratorId() != null) events.toUser(g.getNarratorId(), code, "NARRATOR_VIEW", view);
+		rooms.spectatorIds(code).forEach(u -> events.toUser(u, code, "SPECTATOR_VIEW", view));
+	}
+
+	@EventListener(ApplicationReadyEvent.class)
+	void recoverTimers() {
+		for (var code : store.allCodes()) store.find(code).ifPresent(this::schedule);
+	}
+
+	// ---------------------------------------------------------------- GameHooks (đang giữ lock phòng)
+
+	@Override
+	public Object snapshot(String code, UUID userId, boolean spectator) {
+		return store.find(code).map(g -> engine.snapshot(g, userId, spectator)).orElse(null);
+	}
+
+	@Override
+	public void afterSync(String code, UUID userId, boolean spectator) {
+		store.find(code).filter(g -> spectator || userId.equals(g.getNarratorId())).ifPresent(g ->
+				events.toUser(userId, code, spectator ? "SPECTATOR_VIEW" : "NARRATOR_VIEW", engine.fullView(g)));
+	}
+
+	@Override
+	public void chat(String code, UUID userId, String text, String channel, boolean spectator) {
+		var g = store.find(code).orElseThrow(() -> GameEngine.bad("PHASE_MISMATCH", "No game is running"));
+		var out = new Outbox();
+		engine.chat(g, userId, text, channel, spectator, out);
+		dispatch(g, out);
+	}
+
+	@Override
+	public void onLeave(String code, UUID userId) {
+		store.find(code).ifPresent(g -> {
+			var version = g.getVersion();
+			var out = new Outbox();
+			engine.onLeave(g, userId, out);
+			persist(g, out, version);
+		});
+	}
+
+	@Override
+	public void onRoomClosed(String code) {
+		store.delete(code);
+	}
+
+	// cho test: chạy timer ngay thay vì chờ
+	void forceAdvance(String code) {
+		store.find(code).ifPresent(g -> onTimer(code, g.getVersion()));
+	}
+}
