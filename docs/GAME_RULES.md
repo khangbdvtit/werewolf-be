@@ -1,32 +1,14 @@
 # Luật chơi MVP và state machine
 
-## 0. Quyết định đã chốt (QA căn theo bảng này)
+## 0. Quyết định đã chốt (chưa ghi ở mục khác)
 
-| Câu hỏi | Chốt |
-|---|---|
-| Số lượng vai | Host tự chọn số lượng từng vai khi tạo phòng/trong LOBBY (§2). |
-| Luồng màn hình | Tạo phòng (tên, mật khẩu) → **màn hình phân vai** (host chọn số lượng vai, mọi người chờ ở đây = LOBBY) → host bấm **Bắt đầu** → màn hình chơi, lưới thẻ úp để lật (`PICK`, mặc định; `AUTO` vẫn chọn được). Lưới thẻ: 1 cột từ 320px, rồi 2, 3, 4 cột (FE/Designer). |
-| Thời gian pha (mặc định) | Đêm **45s**, thảo luận **3 phút**, bỏ phiếu **60s**; host chỉnh được trong LOBBY. |
-| Phòng | Tên phòng **bắt buộc**, mật khẩu **tuỳ chọn** (vào phòng phải nhập đúng). |
-| Ảnh đại diện | Lấy từ Google; khách dùng **ảnh mặc định**. |
-| Chat chữ | Có chat chữ (§4.1). Người bị câm không chat được. |
-| Khán giả | Ai vào khi ván đã bắt đầu thành **khán giả** (§4.2). |
-| Lịch sử ván | Để sau. |
-| Bộ vai | **Dân, Sói, Tiên tri, Bảo vệ** (chốt từ đầu) + **Thợ săn, Sói nguyền, Phù thủy, Pháp sư câm lặng** (Kam thêm 03/12; Pháp sư thay Thám tử, Thám tử thay Kị sĩ). Khả năng xem §1. |
-| Chia vai | Host chọn trong LOBBY: **hệ thống tự chia** (`AUTO`, mặc định) hoặc **người chơi tự lật thẻ** (`PICK`). Xem §2.1. |
-| Bỏ phiếu hoà | **Không ai bị loại.** Phiếu trắng nhiều nhất cũng không ai bị loại. |
-| Sói chọn hoà | Không ai bị giết đêm đó. |
-| Mất kết nối | **Không tự động chết.** Vẫn ở trong ván, không hành động = bỏ lượt. |
-| Lộ vai khi bị loại (bầu hoặc bị giết) | **Có, mặc định bật** (`revealRoleOnDeath = true`), host tắt được trong LOBBY. Hết ván luôn lộ toàn bộ. |
-| Rời phòng giữa ván | Coi như chết (`LEFT`), lộ vai theo cùng cài đặt. **Được vào lại** phòng, nhưng chỉ làm khán giả. |
-| Quản trò | Host chọn trước khi bắt đầu: **một người trong phòng**, **bốc thăm** (`RANDOM`) hoặc **Tự động** (`AUTO`, mặc định: hệ thống làm quản trò, nói chuyện với người chơi bằng chữ). Quản trò không cần là host. Quản trò là người thì không nhận vai, không chơi. |
-| Host | Host được chơi như người thường (trừ khi chính host được chọn làm quản trò). |
-| Media | **Chỉ voice + ảnh đại diện.** Không có video ở MVP. |
-| Tiên tri | Soi **1 người mỗi đêm**. |
-| Kiểm tra thắng thua | **Vào cuối pha** (khi pha kết thúc), không kiểm tra ngay lúc có người chết. |
-| Mời bạn | **Chỉ copy link hoặc mã phòng** (người dùng tự gửi qua mạng xã hội). Gửi email: sau MVP. |
-| Đăng nhập Google | Tạm dùng **mock** (bật bằng cờ cấu hình) cho tới khi có Google Client ID thật. |
-| Bảo vệ | Được tự bảo vệ; không bảo vệ cùng người 2 đêm liên tiếp. (Trước đây gọi là Bác sĩ/`DOCTOR`.) |
+Các luật còn lại nằm ở §1–§5; mục này chỉ giữ những gì không có chỗ khác.
+
+- **Luồng màn hình**: tạo phòng (tên, mật khẩu) → màn hình phân vai = LOBBY (host chọn số lượng vai, mọi người chờ ở đây) → host bấm **Bắt đầu** → màn hình chơi với lưới thẻ úp (1 cột từ 320px, rồi 2/3/4 cột).
+- **Host** được chơi như người thường, trừ khi chính host làm quản trò.
+- **Lộ vai khi chết** (bị cắn, bị treo, trúng độc, bị bắn, rời phòng): mặc định bật (`revealRoleOnDeath`), host tắt được trong LOBBY. Hết ván luôn lộ toàn bộ.
+- **Mời bạn**: chỉ copy link hoặc mã phòng. Email, lịch sử ván, video: sau MVP.
+- Thời gian pha, tên/mật khẩu phòng, ảnh đại diện, đăng nhập mock: xem `docs/api/REST.md`.
 
 ## 1. Vai trò
 
@@ -55,7 +37,7 @@ Phe Sói = `WEREWOLF` + `CURSED_WOLF` (kể cả người bị nguyền). Mọi 
 - Quản trò là người mà rời phòng giữa ván → ván tiếp tục với quản trò `AUTO`.
 - Chế độ `AUTO`: host giữ quyền `SKIP_DISCUSSION`. Chế độ có người: quyền này thuộc quản trò.
 
-Ngoài phạm vi hiện tại: Cupid, Già làng, Kẻ ngốc... Engine thiết kế để thêm vai bằng một class mới (`RoleBehavior`), không sửa state machine.
+Ngoài phạm vi hiện tại: Cupid, Già làng, Kẻ ngốc... Thêm vai = thêm vào `Role` và các nhánh theo vai trong `GameEngine`.
 
 ## 2. Số lượng vai (host chọn)
 
@@ -100,30 +82,25 @@ Quy tắc của `PICK` (server quyết định, client chỉ gửi ý định):
 ## 3. State machine
 
 ```
-           start (host, ≥8 người chơi)
- LOBBY ──────(ROLE_PICK 30s nếu PICK)──▶ ROLE_REVEAL (10s)
-   ▲                                     │
-   │                                     ▼
-   │                         ┌────────▶ NIGHT (nightSeconds, hoặc sớm hơn khi mọi người có vai đã chọn)
-   │                         │           │ resolve đêm
-   │                         │           ▼
-   │                         │      DAY_ANNOUNCE (8s) ── thắng? ──▶ ENDED
-   │                         │           │
-   │                         │           ▼
-   │                         │      DAY_DISCUSSION (discussionSeconds; host có thể kết thúc sớm)
-   │                         │           │
-   │                         │           ▼
-   │                         │      DAY_VOTE (voteSeconds, hoặc sớm khi mọi người được bầu đã bầu)
-   │                         │           │ đếm phiếu
-   │                         │           ▼
-   │                         └────── VOTE_RESULT (8s) ── thắng? ──▶ ENDED
-   │                                                                  │
-   └──────────────────────────── (15s, phòng về LOBBY) ───────────────┘
+LOBBY ─start (host, ≥8 người chơi)─▶ [ROLE_PICK 30s nếu PICK] ─▶ ROLE_REVEAL 10s
+  ▲                                                                   │
+  │        ┌──────────────────────────────────────────────────────────┘
+  │        ▼
+  │      NIGHT (nightSeconds; sớm khi mọi vai đêm đã chọn) ─▶ [NIGHT_WITCH 20s nếu có Phù thủy]
+  │        ▲                                                   │ giải quyết đêm (§3.1)
+  │        │                                                   ▼
+  │        │      DAY_ANNOUNCE 8s ─▶ [HUNTER_SHOT 15s] ─ thắng? ─▶ ENDED 15s ─▶ LOBBY
+  │        │                                                   │ không
+  │        │      DAY_DISCUSSION (discussionSeconds) ◀──────────┘
+  │        │        ▼
+  │        │      DAY_VOTE (voteSeconds; sớm khi mọi người được bầu đã bầu)
+  │        │        ▼
+  │        └──── VOTE_RESULT 8s ─▶ [HUNTER_SHOT 15s] ─ thắng? ─▶ ENDED
 ```
 
 - `day` bắt đầu từ 1 ở đêm đầu tiên và tăng khi bước sang `NIGHT` mới.
 - Mọi chuyển pha do **server** quyết định (timer hoặc điều kiện "mọi người đã hành động"). Client không bao giờ yêu cầu đổi pha, trừ `SKIP_DISCUSSION` (host khi `AUTO`, hoặc quản trò) và `ADVANCE_PHASE` (chỉ quản trò là người).
-- Mỗi chuyển pha: tăng `version` trong Redis → phát `PHASE_CHANGED` → `rtc` cập nhật quyền mic.
+- Mỗi chuyển pha: tăng `version` trong Redis → phát `PHASE_CHANGED` → `rtc` cập nhật quyền mic (⏳ chưa có `rtc`).
 
 ### 3.1 Giải quyết đêm (theo thứ tự)
 
@@ -192,12 +169,6 @@ Sói nguyền ở kênh Sói như mọi Sói. Người bị nguyền vào kênh 
 
 Hiện thực: kênh chung `room-{code}` + kênh Sói `room-{code}-wolves`, quyền đặt bởi server (chi tiết `infra/README.md` §2). Chỉ có audio; ảnh đại diện hiển thị thay video.
 
-## 6. Dữ liệu live trong Redis (tham khảo cho BE)
+## 6. Dữ liệu live trong Redis
 
-```
-room:{code}            STRING json Room { code, name, hostId, status, settings, members[{userId, displayName, avatarUrl, joinedAt}], publicSeq, createdAt } — thứ tự members = thứ tự vào, dùng để chuyển host
-game:{code}            STRING json GameState (game/GameState.java): phase, day, endsAt, version, players[{id, seat, role, alive, left, revealedRole}], deck/cardOwners, nightChoices, votes, bodyguardLast, silencerLast, silencedToday, healUsed/poisonUsed, curseUsed, hunterQueue, winner
-user:{id}:room         STRING code — đảm bảo mỗi user một phòng
-pwfail:{code}:{userId} STRING số lần sai mật khẩu, TTL 30s
-```
-TTL: phòng `LOBBY` không hoạt động 2 giờ thì xoá. Lưu lịch sử ván vào Postgres: để sau (Kam).
+`room:{code}` (Room), `game:{code}` (GameState), `user:{id}:room`, `pwfail:{code}:{userId}`. Cấu trúc đúng nhất là code: `room/Room.java`, `game/GameState.java`. TTL 2 giờ, gia hạn mỗi lần ghi.
