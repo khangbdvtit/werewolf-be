@@ -46,7 +46,7 @@ class GameEngineTest {
 		ids = IntStream.range(0, roles.length).mapToObj(i -> UUID.randomUUID()).toList();
 		var counts = new EnumMap<Role, Integer>(Role.class);
 		for (var r : roles) counts.merge(r, 1, Integer::sum);
-		var settings = new RoomSettings(20, 45, 180, 60, true, counts, dealing, new Narrator(NarratorMode.PLAYER, narrator));
+		var settings = new RoomSettings(20, 45, 180, 60, counts, dealing, new Narrator(NarratorMode.PLAYER, narrator));
 		var seats = ids.stream().map(id -> new GameEngine.Seat(id, "P" + ids.indexOf(id))).toList();
 		out = new Outbox();
 		var g = engine.create("ABC123", seats, narrator, ids.getFirst(), settings, out);
@@ -116,7 +116,7 @@ class GameEngineTest {
 		assertThat(g.player(p(0)).orElseThrow().isAlive()).isFalse();
 		assertThat(g.isHealUsed()).isTrue();
 		assertThat(g.isPoisonUsed()).isTrue();
-		assertThat(g.player(p(0)).orElseThrow().getRevealedRole()).isEqualTo(WEREWOLF);
+		assertThat(g.player(p(0)).orElseThrow().getRevealedRole()).isNull(); // vai giữ kín tới hết ván
 	}
 
 	@Test
@@ -264,11 +264,51 @@ class GameEngineTest {
 	void wolvesWinWhenTheyEqualTheRest() {
 		var g = night(WEREWOLF, WEREWOLF, WEREWOLF, VILLAGER, VILLAGER, VILLAGER, VILLAGER, VILLAGER);
 		// hai người rời phòng ban đêm → 3 Sói vs 3 Dân, xét ở cuối pha công bố
-		engine.onLeave(g, p(6), out);
-		engine.onLeave(g, p(7), out);
+		engine.onLeave(g, p(6), null, out);
+		engine.onLeave(g, p(7), null, out);
 		advance(g); // NIGHT → DAY_ANNOUNCE (không có Phù thủy)
 		advance(g);
 		assertThat(g.getWinner()).isEqualTo("WEREWOLVES");
+	}
+
+	@Test
+	void wolvesSplitBiteTheMostChosenAndEveryWolfSeesTheChoices() {
+		var g = night(WEREWOLF, WEREWOLF, WEREWOLF, VILLAGER, VILLAGER, VILLAGER, VILLAGER, VILLAGER);
+		act(g, 0, "NIGHT_TARGET", p(3));
+		act(g, 1, "NIGHT_TARGET", p(4));
+		var targets = events("WOLF_TARGETS").getLast();
+		assertThat(targets.users()).containsExactlyInAnyOrder(p(0), p(1), p(2));
+		assertThat(((GameEngine.WolfTargets) targets.payload()).choices())
+				.containsExactlyInAnyOrder(new GameEngine.WolfChoice(p(0), p(3)), new GameEngine.WolfChoice(p(1), p(4)));
+		act(g, 2, "NIGHT_TARGET", p(4));
+		assertThat(g.getPhase()).isEqualTo(Phase.DAY_ANNOUNCE);
+		assertThat(g.player(p(4)).orElseThrow().isAlive()).isFalse();
+		assertThat(g.player(p(3)).orElseThrow().isAlive()).isTrue();
+	}
+
+	@Test
+	void deathsKeepRolesSecretUntilTheGameEnds() {
+		var g = night(WEREWOLF, VILLAGER, VILLAGER, VILLAGER, VILLAGER, VILLAGER, VILLAGER, VILLAGER);
+		act(g, 0, "NIGHT_TARGET", p(1));
+		engine.onLeave(g, p(2), p(3), out); // p2 rời, p3 thành host
+		var left = (GameEngine.PlayerDied) events("PLAYER_DIED").getLast().payload();
+		assertThat(left).isEqualTo(new GameEngine.PlayerDied(p(2), "LEFT", null));
+		assertThat(g.getHostId()).isEqualTo(p(3));
+		advance(g); // NIGHT → DAY_ANNOUNCE
+		assertThat(((GameEngine.NightResult) events("NIGHT_RESULT").getLast().payload()).deaths())
+				.containsExactly(new GameEngine.DeathView(p(1)));
+		assertThat(g.getPlayers()).allMatch(p -> p.getRevealedRole() == null);
+		@SuppressWarnings("unchecked")
+		var seen = (List<GameEngine.PlayerView>) engine.snapshot(g, p(4), false).get("players");
+		assertThat(seen).allMatch(p -> p.revealedRole() == null);
+	}
+
+	@Test
+	void narratorLeavingHandsOverToTheSystem() {
+		var g = night();
+		engine.onLeave(g, narrator, null, out);
+		assertThat(g.getNarratorId()).isNull();
+		assertThat(g.getPlayers()).allMatch(GameState.Player::isAlive);
 	}
 
 	@Test

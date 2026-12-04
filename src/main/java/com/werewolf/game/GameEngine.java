@@ -151,11 +151,7 @@ final class GameEngine {
 		g.getNightChoices().put(actor, target);
 		g.getNightActed().add(actor);
 		out.user(actor, "ACTION_ACK", new ActionAck("NIGHT_TARGET", target));
-		if (role.wolfSide) {
-			var choices = g.aliveWolves().stream().filter(g.getNightChoices()::containsKey)
-					.map(w -> new WolfChoice(w, g.getNightChoices().get(w))).toList();
-			out.users(g.aliveWolves(), "WOLF_TARGETS", new WolfTargets(choices));
-		}
+		if (role.wolfSide) out.users(g.aliveWolves(), "WOLF_TARGETS", wolfTargets(g));
 		if (nightComplete(g)) advance(g, out);
 	}
 
@@ -244,8 +240,9 @@ final class GameEngine {
 		out.pub("CHAT_MESSAGE", new ChatLine(UUID.randomUUID(), actor, clean));
 	}
 
-	/** Người chơi rời phòng giữa ván (§4): coi như chết, không được bắn nếu là Thợ săn. */
-	void onLeave(GameState g, UUID userId, Outbox out) {
+	/** Người chơi rời phòng giữa ván (§4): coi như chết, giấu vai, không được bắn nếu là Thợ săn. */
+	void onLeave(GameState g, UUID userId, UUID newHostId, Outbox out) {
+		if (newHostId != null) g.setHostId(newHostId);
 		if (userId.equals(g.getNarratorId())) {
 			g.setNarratorId(null);
 			out.narrate("NARRATOR_LEFT", "Quản trò đã rời phòng, hệ thống sẽ dẫn tiếp.", Map.of());
@@ -256,7 +253,7 @@ final class GameEngine {
 			if (g.getPhase() == Phase.ROLE_PICK) return; // chết khi vào ROLE_REVEAL (§2.1)
 			if (p.isAlive()) {
 				kill(g, p, false);
-				out.pub("PLAYER_DIED", new PlayerDied(p.getId(), p.getRevealedRole(), "LEFT", null));
+				out.pub("PLAYER_DIED", new PlayerDied(p.getId(), "LEFT", null));
 			}
 			if (userId.equals(g.getHunter()) && g.getPhase() == Phase.HUNTER_SHOT) advance(g, out);
 		});
@@ -298,7 +295,7 @@ final class GameEngine {
 				if (target != null) {
 					g.player(target).filter(Player::isAlive).ifPresent(t -> {
 						kill(g, t, true);
-						out.pub("PLAYER_DIED", new PlayerDied(t.getId(), t.getRevealedRole(), "SHOT", shooter));
+						out.pub("PLAYER_DIED", new PlayerDied(t.getId(), "SHOT", shooter));
 						out.narrate("HUNTER_SHOT", "Thợ săn đã bắn " + t.getDisplayName() + ".", Map.of("playerId", t.getId()));
 					});
 				}
@@ -319,7 +316,7 @@ final class GameEngine {
 		for (var p : g.getPlayers()) {
 			if (p.isLeft() && p.isAlive()) {
 				kill(g, p, false);
-				out.pub("PLAYER_DIED", new PlayerDied(p.getId(), p.getRevealedRole(), "LEFT", null));
+				out.pub("PLAYER_DIED", new PlayerDied(p.getId(), "LEFT", null));
 			}
 		}
 		g.setMinionKnows(g.aliveWolves());
@@ -421,7 +418,7 @@ final class GameEngine {
 		var deaths = new ArrayList<DeathView>();
 		for (var p : dying) {
 			kill(g, p, true);
-			deaths.add(new DeathView(p.getId(), p.getRevealedRole()));
+			deaths.add(new DeathView(p.getId()));
 		}
 		g.setSilencedToday(silencerTarget != null && g.player(silencerTarget).map(Player::isAlive).orElse(false) ? silencerTarget : null);
 
@@ -455,7 +452,7 @@ final class GameEngine {
 		if (eliminatedId != null) {
 			var p = g.player(eliminatedId).orElseThrow();
 			kill(g, p, true);
-			eliminated = new DeathView(p.getId(), p.getRevealedRole());
+			eliminated = new DeathView(p.getId());
 		}
 		enter(g, Phase.VOTE_RESULT, VOTE_RESULT_SECONDS, out);
 		out.pub("VOTE_RESULT", new VoteResult(g.getDay(), tally, blank, eliminated));
@@ -507,7 +504,6 @@ final class GameEngine {
 
 	private void kill(GameState g, Player p, boolean canShoot) {
 		p.setAlive(false);
-		if (g.getSettings().revealRoleOnDeath()) p.setRevealedRole(p.getRole());
 		// Thợ săn bị câm trong ngày thì không bắn được (§1)
 		if (canShoot && p.getRole() == Role.HUNTER && !p.getId().equals(g.getSilencedToday())) g.getHunterQueue().add(p.getId());
 	}
@@ -565,6 +561,12 @@ final class GameEngine {
 		view.put("me", mine);
 		if (g.getPhase() == Phase.DAY_VOTE) view.put("votes", new VoteProgress(g.getVoted().size(), eligibleVoters(g).size()));
 		return view;
+	}
+
+	/** Lựa chọn hiện tại của từng Sói còn sống (§3.1 bước 1). */
+	WolfTargets wolfTargets(GameState g) {
+		return new WolfTargets(g.aliveWolves().stream().filter(g.getNightChoices()::containsKey)
+				.map(w -> new WolfChoice(w, g.getNightChoices().get(w))).toList());
 	}
 
 	List<UUID> deadPlayers(GameState g) {
@@ -644,9 +646,9 @@ final class GameEngine {
 	record WolfChoice(UUID wolfId, UUID targetId) {}
 	record WolfTargets(List<WolfChoice> choices) {}
 	record ChatLine(UUID id, UUID fromId, String text) {}
-	record DeathView(UUID playerId, Role role) {}
+	record DeathView(UUID playerId) {}
 	record NightResult(int day, List<DeathView> deaths, UUID silencedId) {}
-	record PlayerDied(UUID playerId, Role role, String cause, UUID by) {}
+	record PlayerDied(UUID playerId, String cause, UUID by) {}
 	record VoteProgress(int votedCount, int aliveCount) {}
 	record TallyRow(UUID targetId, int votes, List<UUID> voterIds) {}
 	record VoteResult(int day, List<TallyRow> tally, int blank, DeathView eliminated) {}

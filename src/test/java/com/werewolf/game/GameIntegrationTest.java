@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.werewolf.IntegrationTest;
 import com.werewolf.room.Role;
 import java.lang.reflect.Type;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,11 +17,13 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpMethod;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
@@ -33,6 +36,9 @@ class GameIntegrationTest extends IntegrationTest {
 
 	@Autowired
 	GameStore store;
+
+	@Autowired
+	ApplicationContext context;
 
 	private final WebSocketStompClient stomp = new WebSocketStompClient(new StandardWebSocketClient());
 
@@ -118,6 +124,31 @@ class GameIntegrationTest extends IntegrationTest {
 		var game = (Map<String, Object>) snap.get("game");
 		assertThat(game.get("phase")).isEqualTo("ROLE_REVEAL");
 		assertThat((List<Map<String, Object>>) game.get("players")).allMatch(p -> p.get("revealedRole") == null);
+	}
+
+	@Test
+	void closingTheTabMidGameCountsAsLeavingAfterTheGracePeriod() throws Exception {
+		var tracker = context.getBean("presenceTracker");
+		ReflectionTestUtils.setField(tracker, "leaveAfter", Duration.ofMillis(300));
+		try {
+			var t = table();
+			body(call(HttpMethod.POST, "/api/v1/rooms/" + t.code() + "/start", t.host().accessToken(), null), 202);
+			var player = t.players().getFirst();
+			var id = UUID.fromString(player.userId());
+			var headers = new StompHeaders();
+			headers.add("Authorization", "Bearer " + player.accessToken());
+			var session = stomp.connectAsync("ws://localhost:" + port + "/ws", new WebSocketHttpHeaders(), headers,
+					new StompSessionHandlerAdapter() {}).get(5, TimeUnit.SECONDS);
+			Thread.sleep(200);
+			session.disconnect();
+			for (int i = 0; i < 50 && state(t).player(id).orElseThrow().isAlive(); i++) Thread.sleep(100);
+			var p = state(t).player(id).orElseThrow();
+			assertThat(p.isLeft()).isTrue();
+			assertThat(p.isAlive()).isFalse();
+			assertThat(p.getRevealedRole()).isNull();
+		} finally {
+			ReflectionTestUtils.setField(tracker, "leaveAfter", Duration.ofSeconds(10));
+		}
 	}
 
 	@Test

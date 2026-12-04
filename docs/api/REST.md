@@ -96,7 +96,6 @@ type RoomSettings = {
   nightSeconds: number;          // mặc định 45, 30–180
   discussionSeconds: number;     // mặc định 180, 30–600
   voteSeconds: number;           // mặc định 60, 15–120
-  revealRoleOnDeath: boolean;    // mặc định true
   roleCounts: Partial<Record<Role, number>>;  // số thẻ từng vai (GAME_RULES §2). Gửi cả object khi sửa; vai không có = 0.
                                  // mặc định { WEREWOLF: 2, SEER: 1, BODYGUARD: 1, WITCH: 1, VILLAGER: 3 }
   roleDealing: "AUTO" | "PICK";         // mặc định PICK: người chơi tự lật thẻ trên lưới; AUTO: hệ thống chia (GAME_RULES §2.1)
@@ -157,7 +156,7 @@ Body (tuỳ chọn) `{ "password"?: string }` → `200 RoomDetail`. Idempotent: 
 Phòng đang chơi: người vào thành khán giả (`isSpectator = true`, GAME_RULES §4.2).
 
 ### `POST /rooms/{code}/leave` → `204`
-Phát `PLAYER_LEFT`. Host rời → host chuyển cho người vào sớm nhất còn lại. Người đang được chọn làm quản trò rời → quản trò về `AUTO` (phát `SETTINGS_UPDATED`). Phòng trống bị đóng.
+Phát `PLAYER_LEFT`. Host rời → host chuyển cho người kế tiếp trong danh sách (thứ tự vào phòng; host luôn đứng đầu nên đây là người vào sớm nhất còn lại). Đang chơi mà mất kết nối WS quá 10 giây cũng tính là rời (GAME_RULES §4). Người đang được chọn làm quản trò rời → quản trò về `AUTO` (phát `SETTINGS_UPDATED`). Phòng trống bị đóng.
 
 ### `PATCH /rooms/{code}/settings` (host, chỉ khi `LOBBY`)
 Body `Partial<RoomSettings>` (với `narrator` phải gửi cả object) → `200 RoomDetail`. Phát `SETTINGS_UPDATED`. `maxPlayers` không được nhỏ hơn số thành viên hiện tại. `roleCounts` sai giới hạn (§2) → `400 VALIDATION_FAILED`.

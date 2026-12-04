@@ -66,21 +66,21 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | type | payload | Khi nào |
 |---|---|---|
 | `PLAYER_JOINED` | `{ player: Member }` | Có người vào phòng (kể cả vào lại làm khán giả) |
-| `PLAYER_LEFT` | `{ playerId, newHostId: string \| null }` | Rời/bị kick |
+| `PLAYER_LEFT` | `{ playerId, newHostId: string \| null }` | Rời/bị kick, hoặc mất kết nối quá 10 giây khi đang chơi (GAME_RULES §4). `newHostId`: người kế tiếp trong danh sách khi chủ phòng rời |
 | `PLAYER_CONNECTION` | `{ playerId, connected }` | Mất/có lại kết nối WS |
 | `SETTINGS_UPDATED` | `{ settings: RoomSettings }` | Host đổi cài đặt, hoặc quản trò được chọn rời phòng (về `AUTO`) |
 | `GAME_STARTED` | `{ gameId, narrator: { mode: "AUTO" \| "PLAYER", playerId: string \| null }, players: [{id, displayName, seat}], roleCounts: {WEREWOLF: 2, SEER: 1, BODYGUARD: 1, WITCH: 1, VILLAGER: 3} }` | Bắt đầu ván. `RANDOM` đã được bốc thành `PLAYER`. `players` không gồm quản trò |
 | `PHASE_CHANGED` | `{ phase, day, endsAt }` | Mỗi lần đổi pha (xem GAME_RULES.md) |
-| `NIGHT_RESULT` | `{ day, deaths: [{playerId, role?}], silencedId: string \| null }` | Sáng ra; `deaths` rỗng nếu không ai chết. `role` có nếu `revealRoleOnDeath`. `silencedId`: người bị Pháp sư câm suốt ban ngày này (FE hiện biểu tượng câm) |
+| `NIGHT_RESULT` | `{ day, deaths: [{playerId}], silencedId: string \| null }` | Sáng ra; `deaths` rỗng nếu không ai chết. Không có vai: vai người chết giữ kín tới `GAME_ENDED`. `silencedId`: người bị Pháp sư câm suốt ban ngày này (FE hiện biểu tượng câm) |
 | `VOTE_PROGRESS` | `{ votedCount, aliveCount }` (`aliveCount` = số người được bầu: còn sống và không bị câm) | Mỗi khi có người bỏ phiếu (không lộ ai bầu ai) |
-| `VOTE_RESULT` | `{ day, tally: [{targetId, votes, voterIds}], blank: number, eliminated: {playerId, role?} | null }` | Hết giờ bỏ phiếu. Phiếu công khai sau khi chốt |
+| `VOTE_RESULT` | `{ day, tally: [{targetId, votes, voterIds}], blank: number, eliminated: {playerId} | null }` | Hết giờ bỏ phiếu. Phiếu công khai sau khi chốt. Không có vai người bị treo |
 | `CHAT_MESSAGE` | `{ id, fromId, text }` | Tin chat chung (không lưu lịch sử). ✅ |
 | `NARRATOR_MESSAGE` | `{ id, text, key, params }` | Lời dẫn bằng chữ của hệ thống, ở mọi chế độ quản trò. `key` + `params` để FE tự dịch/định dạng (vd. `key: "NIGHT_FALLS"`, `params: {day: 2}`); `text` là bản tiếng Việt sẵn dùng. FE hiện kiểu gõ từng ký tự trong dòng dưới danh sách thẻ; tin mới đến khi tin cũ chưa gõ xong thì hiện hết tin cũ ngay rồi gõ tin mới |
 | `ROLE_PICK_STARTED` | `{ cardCount, endsAt }` | Chế độ `PICK`: hiện hàng thẻ úp |
 | `CARD_PICKED` | `{ index, playerId, auto: boolean }` | Chế độ `PICK`: thẻ `index` đã có người lấy (không lộ vai). `auto = true` khi hệ thống chia lúc hết giờ. Người lấy nhận `ROLE_ASSIGNED` riêng. Thứ tự sự kiện theo `seq` là thứ tự server chấp nhận |
-| `PLAYER_DIED` | `{ playerId, role?, cause: "LEFT" \| "SHOT", by: string \| null }` | Chết ngoài đêm/bỏ phiếu: rời phòng giữa ván, hoặc bị Thợ săn bắn (`by` = Thợ săn). `role` có nếu `revealRoleOnDeath` |
+| `PLAYER_DIED` | `{ playerId, cause: "LEFT" \| "SHOT", by: string \| null }` | Chết ngoài đêm/bỏ phiếu: rời phòng giữa ván (kể cả mất kết nối quá 10 giây), hoặc bị Thợ săn bắn (`by` = Thợ săn). Không có vai |
 | `RETURNED_TO_LOBBY` | `{ room: RoomDetail }` | Hết pha `ENDED` (15s hoặc quản trò bấm `ADVANCE_PHASE`): phòng về LOBBY, khán giả thành thành viên nếu còn chỗ. FE thay state phòng bằng `room` |
-| `GAME_ENDED` | `{ winner: "VILLAGERS" | "WEREWOLVES", roles: [{playerId, role, alive}] }` | Kết thúc ván, lộ toàn bộ vai |
+| `GAME_ENDED` | `{ winner: "VILLAGERS" | "WEREWOLVES", roles: [{playerId, role, alive}] }` | Kết thúc ván, lộ toàn bộ vai (lần đầu người chơi thấy vai người khác) |
 
 ## Sự kiện riêng — `/user/queue/events`
 
@@ -88,7 +88,7 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 |---|---|---|
 | `ROLE_ASSIGNED` | `{ role, teammates?: string[] }` | Lúc nhận thẻ: chỉ có `role`. Đầu `ROLE_REVEAL`: gửi lại cho mọi người, phe Sói có `teammates`. Người bị nguyền nhận lại khi đổi vai (GAME_RULES §2.2). Kẻ phản bội: `teammates` = các Sói (chỉ nhận lúc `ROLE_REVEAL`, không cập nhật sau) |
 | `NIGHT_ACTION_REQUIRED` | `{ role, candidates: string[], endsAt, constraints? }` | Người có hành động đêm. Bảo vệ: `constraints.cannotProtect`. Pháp sư: `constraints.cannotSilence`. Phù thủy (bước `NIGHT_WITCH`): `constraints.bittenId` (mục tiêu của bầy Sói, kể cả khi đã được Bảo vệ; `null` nếu bầy không chọn được ai), `constraints.potions` |
-| `WOLF_TARGETS` | `{ choices: [{wolfId, targetId}] }` | Các sói, mỗi khi một sói đổi mục tiêu |
+| `WOLF_TARGETS` | `{ choices: [{wolfId, targetId}] }` | Mọi Sói còn sống, mỗi khi một Sói chọn/đổi mục tiêu (`targetId: null` = Sói đó bỏ lượt; Sói chưa chọn không có trong `choices`). Gửi lại cho Sói ngay sau `ROOM_SNAPSHOT` nếu đang `NIGHT`. Bầy cắn người được chọn nhiều nhất, hoà = không cắn |
 | `WOLF_CHAT` | `{ id, fromId, text }` | Các Sói còn sống, quản trò là người, khán giả (ban đêm) |
 | `SEER_RESULT` | `{ targetId, isWerewolf }` | Tiên tri, đầu buổi sáng: có phải phe Sói không |
 | `NARRATOR_VIEW` | `FullView = { roles: [{playerId, role, alive}], nightChoices: [{playerId, role, targetId}], silencedId, bittenId, curseIntent }` | Chỉ quản trò là người: khi bắt đầu ván và mỗi khi có lựa chọn ban đêm thay đổi |
@@ -104,7 +104,7 @@ type RoomSnapshot = {
   game: null | {
     gameId: string;
     phase: Phase; day: number; endsAt: string | null;
-    players: { id: string; seat: number; alive: boolean; revealedRole?: Role }[];
+    players: { id: string; seat: number; alive: boolean; revealedRole?: Role }[];  // revealedRole chỉ có khi phase = ENDED
     narrator: { mode: "AUTO" | "PLAYER"; playerId: string | null };
     me: { role: Role | null; alive: boolean; isNarrator: boolean; isSpectator: boolean; teammates?: string[]; currentChoice?: string | null; seerHistory?: {targetId: string; isWerewolf: boolean}[]; silenced?: boolean; cards?: {index: number; taken: boolean; mine: boolean}[] };
     votes?: { votedCount: number; aliveCount: number };

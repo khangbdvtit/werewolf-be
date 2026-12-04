@@ -13,8 +13,8 @@ public interface GameHooks {
 
 	void chat(String code, UUID userId, String text, String channel, boolean spectator);
 
-	/** Một người chơi (không phải khán giả) rời phòng giữa ván. */
-	void onLeave(String code, UUID userId);
+	/** Một người chơi (không phải khán giả) rời phòng giữa ván; {@code newHostId} khác null nếu host vừa đổi. */
+	void onLeave(String code, UUID userId, UUID newHostId);
 
 	void onRoomClosed(String code);
 }

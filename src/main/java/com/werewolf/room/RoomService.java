@@ -150,7 +150,7 @@ public class RoomService {
 			store.save(room);
 			events.toRoom(code, leftSeq, "PLAYER_LEFT", new PlayerLeft(userId, newHost));
 			if (narratorReset) events.toRoom(code, settingsSeq, "SETTINGS_UPDATED", new SettingsUpdated(room.getSettings()));
-			if (wasPlayer && room.getStatus() == Room.Status.IN_GAME) game.onLeave(code, userId);
+			if (wasPlayer && room.getStatus() == Room.Status.IN_GAME) game.onLeave(code, userId, newHost);
 			return null;
 		});
 	}
@@ -227,6 +227,13 @@ public class RoomService {
 			});
 			return null;
 		}));
+	}
+
+	/** Mất kết nối quá lâu trong lúc phòng đang chơi = rời phòng (GAME_RULES §4). Ở LOBBY thì vẫn giữ chỗ. */
+	void leaveInGame(UUID userId) {
+		store.roomOf(userId).filter(code -> store.find(code)
+				.filter(r -> r.getStatus() == Room.Status.IN_GAME && r.isMember(userId)).isPresent())
+				.ifPresent(code -> leave(code, userId));
 	}
 
 	/** Mỗi user một phòng: rời phòng LOBBY cũ trước khi vào phòng khác; đang chơi thì không cho. */

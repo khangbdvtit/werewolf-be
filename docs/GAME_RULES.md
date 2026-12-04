@@ -6,7 +6,7 @@ Các luật còn lại nằm ở §1–§5; mục này chỉ giữ những gì k
 
 - **Luồng màn hình**: tạo phòng (tên, mật khẩu) → màn hình phân vai = LOBBY (host chọn số lượng vai, mọi người chờ ở đây) → host bấm **Bắt đầu** → màn hình chơi với lưới thẻ úp (1 cột từ 320px, rồi 2/3/4 cột).
 - **Host** được chơi như người thường, trừ khi chính host làm quản trò.
-- **Lộ vai khi chết** (bị cắn, bị treo, trúng độc, bị bắn, rời phòng): mặc định bật (`revealRoleOnDeath`), host tắt được trong LOBBY. Hết ván luôn lộ toàn bộ.
+- **Vai người chết giữ kín tới hết ván** (Kam chốt 04/12): chết vì bất cứ lý do gì (bị cắn, bị treo, trúng độc, bị bắn, rời phòng) đều không lộ vai với người chơi. Chỉ khi có phe thắng (`GAME_ENDED`) mới lộ vai của tất cả. Khán giả vẫn thấy mọi vai qua `SPECTATOR_VIEW` (§4.2). Bỏ cài đặt `revealRoleOnDeath`.
 - **Mời bạn**: chỉ copy link hoặc mã phòng. Email, lịch sử ván, video: sau MVP.
 - Thời gian pha, tên/mật khẩu phòng, ảnh đại diện, đăng nhập mock: xem `docs/api/REST.md`.
 
@@ -35,7 +35,7 @@ Các luật còn lại nằm ở §1–§5; mục này chỉ giữ những gì k
 | `RANDOM` | Bốc thăm một thành viên lúc bắt đầu | Như `PLAYER`. |
 
 - Hệ thống **luôn** gửi `NARRATOR_MESSAGE` ở mọi chế độ, để ai cũng theo dõi được diễn biến bằng chữ.
-- Quản trò là người mà rời phòng giữa ván → ván tiếp tục với quản trò `AUTO`.
+- Quản trò là người mà rời phòng giữa ván (kể cả mất kết nối quá 10 giây, §4) → ván tiếp tục với quản trò `AUTO` của hệ thống.
 - Chế độ `AUTO`: host giữ quyền `SKIP_DISCUSSION`. Chế độ có người: quyền này thuộc quản trò.
 
 Ngoài phạm vi hiện tại: Cupid, Già làng, Kẻ ngốc... Thêm vai = thêm vào `Role` và các nhánh theo vai trong `GameEngine`.
@@ -74,7 +74,7 @@ Quy tắc của `PICK` (server quyết định, client chỉ gửi ý định):
 - Người đã lấy thẻ mà bấm lại → `ALREADY_PICKED`. `index` ngoài khoảng → `INVALID_TARGET`.
 - Tất cả đã lấy thẻ → kết thúc `ROLE_PICK` sớm. Người mất kết nối được chia tự động khi hết giờ.
 - Người vào lại sau khi rời (khán giả) không lấy thẻ.
-- Rời phòng trong `ROLE_PICK`: người đó vẫn được tính trong bộ thẻ (chưa lấy thì hệ thống chia khi hết giờ), rồi bị coi là `LEFT` (đã chết) ngay khi vào `ROLE_REVEAL`, lộ vai theo `revealRoleOnDeath`. Thắng thua xét ở cuối pha như mọi khi.
+- Rời phòng trong `ROLE_PICK`: người đó vẫn được tính trong bộ thẻ (chưa lấy thì hệ thống chia khi hết giờ), rồi bị coi là `LEFT` (đã chết) ngay khi vào `ROLE_REVEAL`, vai vẫn giấu. Thắng thua xét ở cuối pha như mọi khi.
 
 ### 2.2 Khi nào nhận thông tin vai
 
@@ -107,7 +107,7 @@ LOBBY ─start (host, ≥8 người chơi)─▶ [ROLE_PICK 30s nếu PICK] ─�
 
 Đêm có hai bước. Bước 1 (`NIGHT`): Sói (kể cả Sói nguyền), Tiên tri, Bảo vệ, Pháp sư câm lặng chọn cùng lúc. Bước 2 (`NIGHT_WITCH`, 20s): Phù thủy thấy ai bị cắn và quyết định. Bước 2 **luôn chạy** nếu ván có Phù thủy, kể cả khi Phù thủy đã chết hoặc hết bình, để không lộ thông tin.
 
-1. **Mục tiêu sói**: lựa chọn cuối cùng của mỗi Sói còn sống, ai nhiều phiếu nhất. Hoà hoặc không Sói nào chọn → không ai bị cắn. Sói nguyền quyết định giết hay nguyền.
+1. **Mục tiêu sói**: lựa chọn cuối cùng của mỗi Sói còn sống, ai được chọn nhiều nhất thì bị cắn (Kam chốt 04/12). Hoà hoặc không Sói nào chọn → không ai bị cắn (giống treo cổ hoà; bầy tự thống nhất qua `WOLF_CHAT` và thấy lựa chọn của nhau qua `WOLF_TARGETS`). Sói nguyền quyết định giết hay nguyền.
 2. **Bảo vệ**: bảo vệ đúng mục tiêu → mục tiêu an toàn.
 3. **Phù thủy**: bình cứu cứu mục tiêu bị cắn; bình độc giết người được chọn (Bảo vệ không chặn được).
 4. **Nguyền**: mục tiêu bị nguyền và không được cứu → đổi vai thành Sói, không chết.
@@ -133,10 +133,10 @@ Không chọn trước khi hết giờ = bỏ lượt.
 
 ## 4. Người chết, rời phòng, mất kết nối
 - Người chết: ở lại xem, **luôn bị tắt mic**, không hành động, không bầu. Nghe được âm thanh ban ngày; ban đêm không nghe gì.
-- Rời phòng giữa ván (`leave`): coi như chết, trạng thái `LEFT`, lộ vai nếu `revealRoleOnDeath`. Vào lại (`join`) trong lúc ván còn chạy → làm khán giả (§4.2).
-
-- Mất kết nối WS: vẫn còn trong ván; không gửi action thì coi như bỏ lượt. Không tự loại người mất kết nối ở MVP.
-- Host hoặc quản trò mất kết nối: ván vẫn chạy bằng timer.
+- Rời phòng giữa ván (`leave`): coi như chết (`PLAYER_DIED` với `cause: LEFT`), trạng thái `LEFT`, **vai vẫn giấu** tới hết ván. Thợ săn rời thì không được bắn. Vào lại (`join`) trong lúc ván còn chạy → làm khán giả (§4.2).
+- Đóng tab/trình duyệt (Kam chốt 04/12): mất **mọi** kết nối WS quá **10 giây** trong lúc phòng đang chơi → coi như rời phòng (như trên). Tải lại trang (F5) nối lại kịp nên không sao. Trong 10 giây đó vẫn ở trong ván; không gửi action thì coi như bỏ lượt. Ở LOBBY mất kết nối không bị loại.
+- Quản trò là người rời → quản trò `AUTO` của hệ thống dẫn tiếp (§1.1).
+- Chủ phòng (không phải quản trò, hoặc cả hai) rời → người kế tiếp trong danh sách thành viên (theo thứ tự vào phòng) thành chủ phòng; khi quản trò `AUTO` thì chủ phòng mới có quyền `SKIP_DISCUSSION`.
 
 ### 4.1 Chat chữ
 

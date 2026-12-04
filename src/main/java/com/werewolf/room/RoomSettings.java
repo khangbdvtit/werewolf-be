@@ -14,7 +14,6 @@ public record RoomSettings(
 		int nightSeconds,
 		int discussionSeconds,
 		int voteSeconds,
-		boolean revealRoleOnDeath,
 		Map<Role, Integer> roleCounts,
 		RoleDealing roleDealing,
 		Narrator narrator) {
@@ -28,7 +27,7 @@ public record RoomSettings(
 		static final Narrator AUTO = new Narrator(NarratorMode.AUTO, null);
 	}
 
-	static final RoomSettings DEFAULTS = new RoomSettings(12, 45, 180, 60, true,
+	static final RoomSettings DEFAULTS = new RoomSettings(12, 45, 180, 60,
 			counts(Map.of(Role.WEREWOLF, 2, Role.SEER, 1, Role.BODYGUARD, 1, Role.WITCH, 1, Role.VILLAGER, 3)),
 			RoleDealing.PICK, Narrator.AUTO);
 
@@ -49,7 +48,6 @@ public record RoomSettings(
 			@Min(30) @Max(180) Integer nightSeconds,
 			@Min(30) @Max(600) Integer discussionSeconds,
 			@Min(15) @Max(120) Integer voteSeconds,
-			Boolean revealRoleOnDeath,
 			Map<Role, Integer> roleCounts,
 			RoleDealing roleDealing,
 			@Valid Narrator narrator) {}
@@ -61,13 +59,12 @@ public record RoomSettings(
 				p.nightSeconds() != null ? p.nightSeconds() : nightSeconds,
 				p.discussionSeconds() != null ? p.discussionSeconds() : discussionSeconds,
 				p.voteSeconds() != null ? p.voteSeconds() : voteSeconds,
-				p.revealRoleOnDeath() != null ? p.revealRoleOnDeath() : revealRoleOnDeath,
 				p.roleCounts() != null ? counts(p.roleCounts()) : roleCounts,
 				p.roleDealing() != null ? p.roleDealing() : roleDealing,
 				p.narrator() != null ? p.narrator() : narrator);
 	}
 
 	RoomSettings withNarrator(Narrator n) {
-		return new RoomSettings(maxPlayers, nightSeconds, discussionSeconds, voteSeconds, revealRoleOnDeath, roleCounts, roleDealing, n);
+		return new RoomSettings(maxPlayers, nightSeconds, discussionSeconds, voteSeconds, roleCounts, roleDealing, n);
 	}
 }

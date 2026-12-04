@@ -235,8 +235,13 @@ public class GameService implements GameHooks {
 
 	@Override
 	public void afterSync(String code, UUID userId, boolean spectator) {
-		store.find(code).filter(g -> spectator || userId.equals(g.getNarratorId())).ifPresent(g ->
-				events.toUser(userId, code, spectator ? "SPECTATOR_VIEW" : "NARRATOR_VIEW", engine.fullView(g)));
+		store.find(code).ifPresent(g -> {
+			if (spectator || userId.equals(g.getNarratorId())) {
+				events.toUser(userId, code, spectator ? "SPECTATOR_VIEW" : "NARRATOR_VIEW", engine.fullView(g));
+			} else if (g.getPhase() == Phase.NIGHT && g.aliveWolves().contains(userId)) {
+				events.toUser(userId, code, "WOLF_TARGETS", engine.wolfTargets(g)); // F5 giữa đêm vẫn thấy bầy chọn ai
+			}
+		});
 	}
 
 	@Override
@@ -248,11 +253,11 @@ public class GameService implements GameHooks {
 	}
 
 	@Override
-	public void onLeave(String code, UUID userId) {
+	public void onLeave(String code, UUID userId, UUID newHostId) {
 		withEvictOnError(code, () -> store.find(code).ifPresent(g -> {
 			var version = g.getVersion();
 			var out = new Outbox();
-			engine.onLeave(g, userId, out);
+			engine.onLeave(g, userId, newHostId, out);
 			persist(g, out, version);
 		}));
 	}
