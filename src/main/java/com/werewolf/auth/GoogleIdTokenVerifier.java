@@ -3,6 +3,8 @@ package com.werewolf.auth;
 import com.werewolf.common.config.AppProperties;
 import com.werewolf.common.error.ApiException;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -22,6 +24,7 @@ class GoogleIdTokenVerifier {
 
 	record GoogleIdentity(String sub, String email, String name, String picture) {}
 
+	private static final Logger log = LoggerFactory.getLogger(GoogleIdTokenVerifier.class);
 	private static final String GOOGLE_JWKS = "https://www.googleapis.com/oauth2/v3/certs";
 	private static final Set<String> GOOGLE_ISSUERS = Set.of("accounts.google.com", "https://accounts.google.com");
 
@@ -38,6 +41,7 @@ class GoogleIdTokenVerifier {
 	GoogleIdTokenVerifier(boolean mock, String clientId, NimbusJwtDecoder decoder) {
 		this.mock = mock;
 		this.decoder = decoder;
+		log.info("Google login mode: {}", mock ? "MOCK (chỉ nhận token mock:<sub>:<tên>)" : "REAL");
 		if (mock) return;
 		if (clientId == null || clientId.isBlank()) {
 			throw new IllegalStateException("GOOGLE_CLIENT_ID is required when APP_AUTH_GOOGLE_MOCK=false");
@@ -50,7 +54,13 @@ class GoogleIdTokenVerifier {
 	}
 
 	GoogleIdentity verify(String idToken) {
-		return mock ? parseMock(idToken) : verifyReal(idToken);
+		if (!mock) return verifyReal(idToken);
+		try {
+			return parseMock(idToken);
+		} catch (ApiException e) {
+			log.warn("Google login is in MOCK mode: rejected a non-mock token (đặt APP_AUTH_GOOGLE_MOCK=false + GOOGLE_CLIENT_ID)");
+			throw e;
+		}
 	}
 
 	private GoogleIdentity verifyReal(String idToken) {
@@ -59,6 +69,8 @@ class GoogleIdTokenVerifier {
 			return new GoogleIdentity(jwt.getSubject(), jwt.getClaimAsString("email"),
 					jwt.getClaimAsString("name"), jwt.getClaimAsString("picture"));
 		} catch (JwtException e) {
+			// lý do (sai aud/iss, hết hạn, sai chữ ký...) từ Spring/Nimbus, không chứa token
+			log.warn("Google ID token rejected: {}", e.getMessage());
 			throw invalid();
 		}
 	}
