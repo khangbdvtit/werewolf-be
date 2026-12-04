@@ -204,6 +204,7 @@ final class GameEngine {
 		g.getVoted().add(actor);
 		out.user(actor, "ACTION_ACK", new ActionAck("VOTE", target));
 		out.pub("VOTE_PROGRESS", new VoteProgress(g.getVoted().size(), eligibleVoters(g).size()));
+		out.pub("VOTE_TARGETS", voteTargets(g));
 		if (g.getVoted().containsAll(eligibleVoters(g))) advance(g, out);
 	}
 
@@ -592,7 +593,10 @@ final class GameEngine {
 			mine.put("cards", cards);
 		}
 		view.put("me", mine);
-		if (g.getPhase() == Phase.DAY_VOTE) view.put("votes", new VoteProgress(g.getVoted().size(), eligibleVoters(g).size()));
+		if (g.getPhase() == Phase.DAY_VOTE) {
+			view.put("votes", new VoteProgress(g.getVoted().size(), eligibleVoters(g).size()));
+			view.put("voteTargets", voteTargets(g).votes());
+		}
 		return view;
 	}
 
@@ -600,6 +604,12 @@ final class GameEngine {
 	WolfTargets wolfTargets(GameState g) {
 		return new WolfTargets(g.aliveWolves().stream().filter(g.getNightChoices()::containsKey)
 				.map(w -> new WolfChoice(w, g.getNightChoices().get(w))).toList());
+	}
+
+	/** Phiếu hiện tại công khai (§3.2), theo thứ tự ghế; targetId null = phiếu trắng. */
+	VoteTargets voteTargets(GameState g) {
+		return new VoteTargets(g.getPlayers().stream().map(Player::getId).filter(g.getVoted()::contains)
+				.map(v -> new VoteChoice(v, g.getVotes().get(v))).toList());
 	}
 
 	List<UUID> deadPlayers(GameState g) {
@@ -683,6 +693,8 @@ final class GameEngine {
 	record NightResult(int day, List<DeathView> deaths, UUID silencedId) {}
 	record PlayerDied(UUID playerId, String cause, UUID by) {}
 	record VoteProgress(int votedCount, int aliveCount) {}
+	record VoteChoice(UUID voterId, UUID targetId) {}
+	record VoteTargets(List<VoteChoice> votes) {}
 	record TallyRow(UUID targetId, int votes, List<UUID> voterIds) {}
 	record VoteResult(int day, List<TallyRow> tally, int blank, DeathView eliminated) {}
 	record RoleView(UUID playerId, Role role, boolean alive) {}

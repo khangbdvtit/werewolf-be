@@ -287,6 +287,29 @@ class GameEngineTest {
 	}
 
 	@Test
+	void votesArePublicAndFollowChanges() {
+		var g = night();
+		advance(g); // → NIGHT_WITCH
+		witch(g, false, null); // không ai chết
+		advance(g); // → DAY_DISCUSSION
+		advance(g); // → DAY_VOTE
+		act(g, 3, "VOTE", p(5));
+		act(g, 0, "VOTE", p(5));
+		act(g, 4, "VOTE", null);
+		var last = events("VOTE_TARGETS").getLast();
+		assertThat(last.to()).isEqualTo(Outbox.To.PUBLIC);
+		assertThat(((GameEngine.VoteTargets) last.payload()).votes()).containsExactly(
+				new GameEngine.VoteChoice(p(0), p(5)), new GameEngine.VoteChoice(p(3), p(5)), new GameEngine.VoteChoice(p(4), null));
+
+		act(g, 3, "VOTE", p(1)); // đổi phiếu
+		assertThat(((GameEngine.VoteTargets) events("VOTE_TARGETS").getLast().payload()).votes())
+				.contains(new GameEngine.VoteChoice(p(3), p(1))).doesNotContain(new GameEngine.VoteChoice(p(3), p(5)));
+		@SuppressWarnings("unchecked")
+		var seen = (List<GameEngine.VoteChoice>) engine.snapshot(g, p(7), false).get("voteTargets");
+		assertThat(seen).hasSize(3).contains(new GameEngine.VoteChoice(p(3), p(1)));
+	}
+
+	@Test
 	void tieOrBlankMajorityEliminatesNobody() {
 		var g = night();
 		advance(g);

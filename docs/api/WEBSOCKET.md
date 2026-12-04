@@ -72,7 +72,8 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | `GAME_STARTED` | `{ gameId, narrator: { mode: "AUTO" \| "PLAYER", playerId: string \| null }, players: [{id, displayName, seat}], roleCounts: {WEREWOLF: 2, SEER: 1, BODYGUARD: 1, WITCH: 1, VILLAGER: 3} }` | Bắt đầu ván. `RANDOM` đã được bốc thành `PLAYER`. `players` không gồm quản trò |
 | `PHASE_CHANGED` | `{ phase, day, endsAt }` | Mỗi lần đổi pha (xem GAME_RULES.md) |
 | `NIGHT_RESULT` | `{ day, deaths: [{playerId}], silencedId: string \| null }` | Sáng ra; `deaths` rỗng nếu không ai chết. Không có vai: vai người chết giữ kín tới `GAME_ENDED`. `silencedId`: người bị Pháp sư câm suốt ban ngày này (FE hiện biểu tượng câm) |
-| `VOTE_PROGRESS` | `{ votedCount, aliveCount }` (`aliveCount` = số người được bầu: còn sống và không bị câm) | Mỗi khi có người bỏ phiếu (không lộ ai bầu ai) |
+| `VOTE_PROGRESS` | `{ votedCount, aliveCount }` (`aliveCount` = số người được bầu: còn sống và không bị câm) | Mỗi khi có người bỏ phiếu (luôn đi ngay trước `VOTE_TARGETS`) |
+| `VOTE_TARGETS` | `{ votes: [{voterId, targetId: string \| null}] }` | Mỗi khi có người bỏ/đổi phiếu trong `DAY_VOTE`: toàn bộ phiếu hiện tại (theo thứ tự ghế; `targetId: null` = phiếu trắng; người chưa bầu không có trong danh sách). Công khai cho cả phòng (GAME_RULES §3.2) |
 | `VOTE_RESULT` | `{ day, tally: [{targetId, votes, voterIds}], blank: number, eliminated: {playerId} | null }` | Hết giờ bỏ phiếu. Phiếu công khai sau khi chốt. Không có vai người bị treo |
 | `CHAT_MESSAGE` | `{ id, fromId, text }` | Tin chat chung (không lưu lịch sử). ✅ |
 | `NARRATOR_MESSAGE` | `{ id, text, key, params }` | Lời dẫn bằng chữ của hệ thống, ở mọi chế độ quản trò. `key` + `params` để FE tự dịch/định dạng (vd. `key: "NIGHT_FALLS"`, `params: {day: 2}`); `text` là bản tiếng Việt sẵn dùng. FE hiện kiểu gõ từng ký tự trong dòng dưới danh sách thẻ; tin mới đến khi tin cũ chưa gõ xong thì hiện hết tin cũ ngay rồi gõ tin mới |
@@ -108,6 +109,7 @@ type RoomSnapshot = {
     narrator: { mode: "AUTO" | "PLAYER"; playerId: string | null };
     me: { role: Role | null; alive: boolean; isNarrator: boolean; isSpectator: boolean; teammates?: string[]; currentChoice?: string | null; seerHistory?: {targetId: string; isWerewolf: boolean}[]; silenced?: boolean; cards?: {index: number; taken: boolean; mine: boolean}[] };
     votes?: { votedCount: number; aliveCount: number };
+    voteTargets?: { voterId: string; targetId: string | null }[];  // chỉ khi DAY_VOTE, giống payload VOTE_TARGETS
   };
 };
 ```

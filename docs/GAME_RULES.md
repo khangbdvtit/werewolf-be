@@ -128,7 +128,7 @@ Không chọn trước khi hết giờ = bỏ lượt.
 - Chỉ người sống và không bị câm được bầu. Được bầu trắng (`targetId: null`). Người bị câm vẫn có thể bị bầu loại.
 - Người bị câm gửi `VOTE` → server từ chối với lỗi `PLAYER_SILENCED`. Họ không tính vào số người được bầu (`VOTE_PROGRESS.aliveCount`), không tính vào điều kiện kết thúc sớm, và không có trong `VOTE_RESULT.tally`. Không có ngưỡng đa số: chỉ so số phiếu giữa các phiếu đã bỏ (nhiều nhất bị loại, hoà → không ai).
 - Người nhiều phiếu nhất bị loại. **Hoà hoặc phiếu trắng nhiều nhất → không ai bị loại.**
-- Phiếu ẩn trong lúc bầu (chỉ có `VOTE_PROGRESS`), công khai trong `VOTE_RESULT`.
+- **Phiếu công khai ngay khi bầu** (Kam chốt 05/12): mỗi lần có người bỏ hoặc đổi phiếu, cả phòng (người chơi, người chết, khán giả) thấy ai đang bầu ai qua `VOTE_TARGETS`; FE hiện avatar người bầu trên ô người bị chọn. Đổi phiếu được tới hết giờ, phiếu cuối có hiệu lực. `VOTE_RESULT` vẫn chốt kết quả.
 
 ### 3.3 Điều kiện thắng (kiểm tra vào **cuối mỗi pha**)
 Điều kiện được xét khi một pha kết thúc, trước khi sang pha tiếp theo. Trên thực tế chỉ có thể đổi sau `DAY_ANNOUNCE` (đã áp cái chết ban đêm), sau `VOTE_RESULT`, hoặc khi có người rời phòng (xét ở cuối pha đang chạy).
