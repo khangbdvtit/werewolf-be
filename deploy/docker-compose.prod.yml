@@ -1,0 +1,75 @@
+# Production trên một VPS: backend + Postgres + Redis + Caddy (HTTPS tự động). LiveKit dùng LiveKit Cloud.
+# Chạy trong thư mục deploy/: docker compose -f docker-compose.prod.yml up -d --build
+# Biến lấy từ deploy/.env (chép từ deploy/.env.example). Hướng dẫn: docs/DEPLOY.md
+# Backend chỉ chạy MỘT bản (timer ván, presence, STOMP broker nằm trong bộ nhớ JVM): không scale service này.
+name: werewolf-prod
+
+services:
+  backend:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/werewolf
+      DB_USER: werewolf
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      LOGGING_LEVEL_COM_WEREWOLF: INFO
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # không mở cổng ra ngoài: chỉ Caddy gọi vào qua mạng nội bộ
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: werewolf
+      POSTGRES_USER: werewolf
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD chưa đặt trong deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U werewolf -d werewolf"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD chưa đặt trong deploy/.env}"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN chưa đặt trong deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,13 @@
+# HTTPS tự động (Let's Encrypt) cho tên miền DuckDNS. reverse_proxy tự chuyển tiếp WebSocket (/ws, STOMP).
+{$DOMAIN} {
+	encode gzip
+
+	# actuator chỉ mở health ra ngoài
+	@actuator {
+		path /actuator/*
+		not path /actuator/health /actuator/health/*
+	}
+	respond @actuator 404
+
+	reverse_proxy backend:8080
+}
