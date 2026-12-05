@@ -29,6 +29,13 @@ class RoomStompController {
 
 	record ChatRequest(String text, String channel) {}
 
+	record ReactRequest(String emoji) {}
+
+	@MessageMapping("/rooms/{code}/react")
+	void react(@DestinationVariable String code, ReactRequest req, Principal principal) {
+		rooms.react(code, UUID.fromString(principal.getName()), req == null ? null : req.emoji());
+	}
+
 	@MessageMapping("/rooms/{code}/chat")
 	void chat(@DestinationVariable String code, ChatRequest req, Principal principal) {
 		rooms.chat(code, UUID.fromString(principal.getName()), req == null ? null : req.text(), req == null ? null : req.channel());

@@ -9,13 +9,13 @@ final class RoomViews {
 	private RoomViews() {}
 
 	record RoomSummary(String code, String name, UUID hostId, Room.Status status, int playerCount, int maxPlayers,
-			boolean hasPassword, String inviteUrl) {}
+			boolean hasPassword, boolean locked, String inviteUrl) {}
 
 	record MemberView(UUID id, String displayName, String avatarUrl, boolean isHost, boolean isSpectator,
 			boolean connected) {}
 
 	record RoomDetail(String code, String name, UUID hostId, Room.Status status, int playerCount, int maxPlayers,
-			boolean hasPassword, String inviteUrl, List<MemberView> players, RoomSettings settings) {}
+			boolean hasPassword, boolean locked, String inviteUrl, List<MemberView> players, RoomSettings settings) {}
 
 	record ChatMessage(UUID id, UUID fromId, String text) {}
 
@@ -24,7 +24,12 @@ final class RoomViews {
 	/** Payload của ROOM_SNAPSHOT; {@code game} null cho tới khi có game engine. */
 	record RoomSnapshot(RoomDetail room, long publicSeq, Object game) {}
 
-	record PlayerLeft(UUID playerId, UUID newHostId) {}
+	/** {@code kicked}: chủ phòng mời ra (người đó không vào lại được). */
+	record PlayerLeft(UUID playerId, UUID newHostId, boolean kicked) {}
+
+	record RoomLocked(boolean locked) {}
+
+	record Reaction(UUID fromId, String emoji) {}
 
 	record PlayerJoined(MemberView player) {}
 

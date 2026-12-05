@@ -13,6 +13,9 @@ public interface GameHooks {
 
 	void chat(String code, UUID userId, String text, String channel, boolean spectator);
 
+	/** Thả emoji ({@code emoji} đã kiểm) theo quyền chat chung trong ván. */
+	void react(String code, UUID userId, String emoji, boolean spectator);
+
 	/** Một người chơi (không phải khán giả) rời phòng giữa ván; {@code newHostId} khác null nếu host vừa đổi. */
 	void onLeave(String code, UUID userId, UUID newHostId);
 

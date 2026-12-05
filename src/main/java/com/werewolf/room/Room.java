@@ -2,8 +2,10 @@ package com.werewolf.room;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -29,6 +31,10 @@ class Room {
 	private RoomSettings settings = RoomSettings.DEFAULTS;
 	/** Theo thứ tự vào phòng: người đầu danh sách nhận host khi host rời. */
 	private List<Member> members = new ArrayList<>();
+	/** Chủ phòng khoá: người ngoài không vào được (kể cả làm khán giả). */
+	private boolean locked;
+	/** Người bị chủ phòng mời ra: không vào lại phòng này được. */
+	private Set<UUID> kicked = new HashSet<>();
 	private long publicSeq;
 	private Instant createdAt;
 

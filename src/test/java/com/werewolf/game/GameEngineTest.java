@@ -86,6 +86,36 @@ class GameEngineTest {
 	}
 
 	@Test
+	void reactionsFollowRoomChatRights() {
+		var g = night();
+		// ban đêm không ai thả emoji được (kể cả Sói), để không lộ ai đang thức
+		assertThatThrownBy(() -> engine.react(g, p(0), "🐺", false, out)).hasFieldOrPropertyWithValue("code", "CHAT_NOT_ALLOWED");
+		advance(g);
+		witch(g, false, null);
+		advance(g); // → DAY_DISCUSSION
+		engine.react(g, p(3), "👍", false, out);
+		assertThat(events("REACTION")).singleElement().extracting(Outbox.Out::payload)
+				.isEqualTo(new GameEngine.Reaction(p(3), "👍"));
+		assertThatThrownBy(() -> engine.react(g, UUID.randomUUID(), "👍", true, out))
+				.hasFieldOrPropertyWithValue("code", "CHAT_NOT_ALLOWED"); // khán giả
+	}
+
+	@Test
+	void changingNarratorMidGameHandsOverAdvancePhase() {
+		var g = night();
+		engine.changeNarrator(g, null, out);
+		assertThat(g.getNarratorId()).isNull();
+		assertThat(events("NARRATOR_CHANGED")).singleElement().extracting(Outbox.Out::payload)
+				.isEqualTo(new GameEngine.NarratorChanged(null, narrator));
+		assertThatThrownBy(() -> advance(g)).hasFieldOrPropertyWithValue("code", "NOT_NARRATOR");
+
+		var next = UUID.randomUUID();
+		engine.changeNarrator(g, next, out);
+		engine.handle(g, next, new GameAction("ADVANCE_PHASE", null, null, null, null, null, null), out);
+		assertThat(g.getPhase()).isEqualTo(Phase.NIGHT_WITCH);
+	}
+
+	@Test
 	void bodyguardSavesBittenPlayerAndSeerSeesWolf() {
 		var g = night();
 		act(g, 0, "NIGHT_TARGET", p(7));

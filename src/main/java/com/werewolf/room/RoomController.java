@@ -2,6 +2,7 @@ package com.werewolf.room;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,10 @@ class RoomController {
 			@Valid RoomSettings.Patch settings) {}
 
 	record JoinRequest(String password) {}
+
+	record KickRequest(@NotNull UUID userId) {}
+
+	record LockRequest(@NotNull Boolean locked) {}
 
 	private final RoomService rooms;
 
@@ -57,6 +62,18 @@ class RoomController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void leave(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
 		rooms.leave(code, id(jwt));
+	}
+
+	@PostMapping("/api/v1/rooms/{code}/kick")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void kick(@PathVariable String code, @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody KickRequest req) {
+		rooms.kick(code, id(jwt), req.userId());
+	}
+
+	@PostMapping("/api/v1/rooms/{code}/lock")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void lock(@PathVariable String code, @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody LockRequest req) {
+		rooms.setLocked(code, id(jwt), req.locked());
 	}
 
 	@PatchMapping("/api/v1/rooms/{code}/settings")

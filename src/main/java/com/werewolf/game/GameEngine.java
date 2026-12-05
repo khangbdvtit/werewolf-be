@@ -237,10 +237,31 @@ final class GameEngine {
 			out.ghosts("SPECTATOR_CHAT", new ChatLine(UUID.randomUUID(), actor, clean));
 			return;
 		}
-		boolean allowed = g.getPhase() == Phase.ENDED
-				|| (g.getPhase().isDay() && !spectator && (narrator || p.map(Player::isAlive).orElse(false)));
-		if (!allowed) throw bad("CHAT_NOT_ALLOWED", "You cannot chat now");
+		requireRoomTalk(g, actor, spectator);
 		out.pub("CHAT_MESSAGE", new ChatLine(UUID.randomUUID(), actor, clean));
+	}
+
+	/** Ai được nói ở kênh chung (§4.1): hết ván thì mọi người; ban ngày người sống không bị câm, quản trò. */
+	private void requireRoomTalk(GameState g, UUID actor, boolean spectator) {
+		boolean narrator = actor.equals(g.getNarratorId());
+		boolean allowed = g.getPhase() == Phase.ENDED
+				|| (g.getPhase().isDay() && !spectator && (narrator || g.player(actor).map(Player::isAlive).orElse(false)));
+		if (!allowed) throw bad("CHAT_NOT_ALLOWED", "You cannot chat now");
+	}
+
+	/** Thả emoji: cùng quyền với chat chung, để không lộ ai thức ban đêm. */
+	void react(GameState g, UUID actor, String emoji, boolean spectator, Outbox out) {
+		if (actor.equals(g.getSilencedToday()) && g.getPhase().isDay()) throw bad("CHAT_NOT_ALLOWED", "You are silenced today");
+		requireRoomTalk(g, actor, spectator);
+		out.pub("REACTION", new Reaction(actor, emoji));
+	}
+
+	/** Chủ phòng đổi quản trò giữa ván (RoomService đã kiểm quyền và đổi cờ khán giả). */
+	void changeNarrator(GameState g, UUID newId, Outbox out) {
+		var old = g.getNarratorId();
+		g.setNarratorId(newId);
+		out.pub("NARRATOR_CHANGED", new NarratorChanged(newId, old));
+		out.narrate("NARRATOR_CHANGED", newId == null ? "Hệ thống sẽ dẫn tiếp ván này." : "Ván này đã có quản trò mới.", Map.of());
 	}
 
 	/** Người chơi rời phòng giữa ván (§4): coi như chết, giấu vai, không được bắn nếu là Thợ săn. */
@@ -689,6 +710,10 @@ final class GameEngine {
 	record WolfChoice(UUID wolfId, UUID targetId) {}
 	record WolfTargets(List<WolfChoice> choices) {}
 	record ChatLine(UUID id, UUID fromId, String text) {}
+
+	record Reaction(UUID fromId, String emoji) {}
+
+	record NarratorChanged(UUID playerId, UUID previousId) {}
 	record DeathView(UUID playerId) {}
 	record NightResult(int day, List<DeathView> deaths, UUID silencedId) {}
 	record PlayerDied(UUID playerId, String cause, UUID by) {}

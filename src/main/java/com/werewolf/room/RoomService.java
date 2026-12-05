@@ -14,9 +14,13 @@ import com.werewolf.room.RoomViews.RoomSnapshot;
 import com.werewolf.room.RoomViews.RoomSummary;
 import com.werewolf.room.RoomViews.SettingsUpdated;
 import com.werewolf.user.UserService;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
@@ -35,6 +39,12 @@ public class RoomService {
 	private static final int MAX_PASSWORD_FAILURES = 5;
 	private static final int CHAT_MAX = 200;
 	private static final BCryptPasswordEncoder BCRYPT = new BCryptPasswordEncoder();
+	/** Emoji thả nhanh (WEBSOCKET.md, REACTION); FE dùng đúng danh sách này. */
+	static final Set<String> REACTIONS = Set.of("👍", "😂", "😮", "😡", "😢", "🤔", "👏", "🐺");
+	private static final Duration REACTION_GAP = Duration.ofMillis(700);
+
+	// shortcut: chống spam emoji trong bộ nhớ JVM, chỉ đúng với 1 instance BE; chuyển sang Redis khi scale ngang.
+	private final Map<UUID, Instant> lastReaction = new ConcurrentHashMap<>();
 
 	private final RoomStore store;
 	private final UserService users;
@@ -99,11 +109,13 @@ public class RoomService {
 		var user = users.get(userId);
 		var preview = load(code);
 		if (preview.isMember(userId)) return detail(preview);
+		checkOpen(preview, userId);
 		checkPassword(preview, userId, password); // trước khi rời phòng cũ: sai mật khẩu thì không mất chỗ cũ
 		leaveCurrentLobby(userId, code);
 		return locked(code, () -> {
 			var room = load(code);
 			if (room.isMember(userId)) return detail(room);
+			checkOpen(room, userId);
 			boolean spectator = room.getStatus() != Room.Status.LOBBY;
 			if (spectator ? room.spectatorCount() >= MAX_SPECTATORS
 					: room.playerCount() >= room.getSettings().maxPlayers()) {
@@ -120,7 +132,64 @@ public class RoomService {
 	}
 
 	void leave(String rawCode, UUID userId) {
+		remove(code(rawCode), userId, false);
+	}
+
+	/** Chủ phòng mời một người ra khỏi phòng (chỉ ở LOBBY); người đó không vào lại phòng này được. */
+	void kick(String rawCode, UUID hostId, UUID targetId) {
 		var code = code(rawCode);
+		locked(code, () -> {
+			var room = load(code);
+			if (!hostId.equals(room.getHostId())) throw ApiException.forbidden("Only the host can kick members");
+			if (room.getStatus() != Room.Status.LOBBY) throw ApiException.conflict("GAME_IN_PROGRESS", "A game is running");
+			if (hostId.equals(targetId)) throw ApiException.badRequest("The host cannot kick themselves");
+			if (!room.isMember(targetId)) throw ApiException.conflict("PLAYER_NOT_IN_ROOM", "That player is not in this room");
+			room.getKicked().add(targetId);
+			store.save(room);
+			// shortcut: kết nối STOMP của người bị mời ra vẫn nhận sự kiện công khai tới khi FE tự rời trang.
+			remove(code, targetId, true);
+			return null;
+		});
+	}
+
+	/** Chủ phòng khoá/mở phòng, ở mọi lúc. Thành viên hiện có vẫn ở lại và F5 vẫn vào lại được. */
+	void setLocked(String rawCode, UUID hostId, boolean value) {
+		var code = code(rawCode);
+		locked(code, () -> {
+			var room = load(code);
+			if (!hostId.equals(room.getHostId())) throw ApiException.forbidden("Only the host can lock the room");
+			if (room.isLocked() == value) return null;
+			room.setLocked(value);
+			var seq = room.nextSeq();
+			store.save(room);
+			events.toRoom(code, seq, "ROOM_LOCKED", new RoomViews.RoomLocked(value));
+			return null;
+		});
+	}
+
+	/** Thả emoji lên avatar của mình: ở LOBBY ai cũng được, trong ván theo quyền chat chung (§4.1). */
+	void react(String rawCode, UUID userId, String emoji) {
+		if (emoji == null || !REACTIONS.contains(emoji)) throw ApiException.badRequest("Unknown reaction");
+		var now = Instant.now();
+		var last = lastReaction.put(userId, now);
+		if (last != null && last.plus(REACTION_GAP).isAfter(now)) return; // bấm dồn: bỏ qua, không báo lỗi
+		var code = code(rawCode);
+		locked(code, () -> {
+			var room = load(code);
+			var member = room.member(userId)
+					.orElseThrow(() -> ApiException.forbidden("CHAT_NOT_ALLOWED", "You cannot react now"));
+			if (room.getStatus() == Room.Status.IN_GAME) {
+				game.react(code, userId, emoji, member.spectator());
+				return null;
+			}
+			var seq = room.nextSeq();
+			store.save(room);
+			events.toRoom(code, seq, "REACTION", new RoomViews.Reaction(userId, emoji));
+			return null;
+		});
+	}
+
+	private void remove(String code, UUID userId, boolean kicked) {
 		locked(code, () -> {
 			var room = store.find(code).orElse(null);
 			if (room == null || !room.isMember(userId)) {
@@ -148,7 +217,7 @@ public class RoomService {
 			var leftSeq = room.nextSeq();
 			var settingsSeq = narratorReset ? room.nextSeq() : 0;
 			store.save(room);
-			events.toRoom(code, leftSeq, "PLAYER_LEFT", new PlayerLeft(userId, newHost));
+			events.toRoom(code, leftSeq, "PLAYER_LEFT", new PlayerLeft(userId, newHost, kicked));
 			if (narratorReset) events.toRoom(code, settingsSeq, "SETTINGS_UPDATED", new SettingsUpdated(room.getSettings()));
 			if (wasPlayer && room.getStatus() == Room.Status.IN_GAME) game.onLeave(code, userId, newHost);
 			return null;
@@ -271,6 +340,12 @@ public class RoomService {
 		return s;
 	}
 
+	/** Người ngoài không vào được phòng đã khoá; người bị mời ra không vào lại được. */
+	private static void checkOpen(Room room, UUID userId) {
+		if (room.getKicked().contains(userId)) throw ApiException.forbidden("KICKED", "You were removed from this room");
+		if (room.isLocked()) throw ApiException.forbidden("ROOM_LOCKED", "This room is locked");
+	}
+
 	/** 5 lần sai trong 30s → khoá người đó với phòng này 30s (đếm trong Redis). */
 	private void checkPassword(Room room, UUID userId, String password) {
 		if (room.getPasswordHash() == null) return;
@@ -303,6 +378,28 @@ public class RoomService {
 		if (!hostId.equals(room.getHostId())) throw ApiException.forbidden("Only the host can mute members");
 		if (room.getStatus() != Room.Status.LOBBY) throw ApiException.conflict("GAME_IN_PROGRESS", "A game is running");
 		if (!room.isMember(targetId)) throw ApiException.conflict("PLAYER_NOT_IN_ROOM", "That player is not in this room");
+	}
+
+	/**
+	 * Đổi quản trò giữa ván (chỉ chủ phòng): {@code newId} null = hệ thống, hoặc một khán giả (không có vai).
+	 * Quản trò cũ (nếu là người) thành khán giả, quản trò mới thôi là khán giả.
+	 */
+	public void swapNarrator(String code, UUID hostId, UUID oldId, UUID newId) {
+		var room = load(code);
+		if (!hostId.equals(room.getHostId())) throw ApiException.forbidden("Only the host can change the narrator");
+		if (room.getStatus() != Room.Status.IN_GAME) throw ApiException.conflict("PHASE_MISMATCH", "No game is running");
+		if (newId != null && !room.member(newId).map(Room.Member::spectator).orElse(false)) {
+			throw ApiException.badRequest("Only a spectator can become the narrator mid-game");
+		}
+		var members = room.getMembers();
+		for (int i = 0; i < members.size(); i++) {
+			var m = members.get(i);
+			boolean spectator = m.userId().equals(oldId) || (m.spectator() && !m.userId().equals(newId));
+			if (spectator != m.spectator()) {
+				members.set(i, new Room.Member(m.userId(), m.displayName(), m.avatarUrl(), m.joinedAt(), spectator));
+			}
+		}
+		store.save(room);
 	}
 
 	public record StartMember(UUID id, String displayName) {}
@@ -370,13 +467,13 @@ public class RoomService {
 
 	private RoomSummary summary(Room r) {
 		return new RoomSummary(r.getCode(), r.getName(), r.getHostId(), r.getStatus(), (int) r.playerCount(),
-				r.getSettings().maxPlayers(), r.getPasswordHash() != null, inviteUrl(r));
+				r.getSettings().maxPlayers(), r.getPasswordHash() != null, r.isLocked(), inviteUrl(r));
 	}
 
 	private RoomDetail detail(Room r) {
 		var players = r.getMembers().stream().map(m -> memberView(r, m)).toList();
 		return new RoomDetail(r.getCode(), r.getName(), r.getHostId(), r.getStatus(), (int) r.playerCount(),
-				r.getSettings().maxPlayers(), r.getPasswordHash() != null, inviteUrl(r), players, r.getSettings());
+				r.getSettings().maxPlayers(), r.getPasswordHash() != null, r.isLocked(), inviteUrl(r), players, r.getSettings());
 	}
 
 	private MemberView memberView(Room r, Room.Member m) {

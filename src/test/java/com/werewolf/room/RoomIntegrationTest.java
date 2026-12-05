@@ -105,6 +105,27 @@ class RoomIntegrationTest extends IntegrationTest {
 	}
 
 	@Test
+	void hostKicksAndLocks() {
+		var host = guest("Host K");
+		var other = guest("Other K");
+		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(), "{\"name\":\"Bàn test\"}"), 201), "$.code");
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", other.accessToken(), null), 200);
+		var kick = "{\"userId\":\"" + other.userId() + "\"}";
+
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/kick", other.accessToken(), "{\"userId\":\"" + host.userId() + "\"}"), 403);
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/kick", host.accessToken(), kick), 204);
+		body(call(HttpMethod.GET, "/api/v1/me/room", other.accessToken(), null), 204);
+		var again = body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", other.accessToken(), null), 403);
+		assertThat(read(again, "$.code").toString()).isEqualTo("KICKED");
+
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/lock", host.accessToken(), "{\"locked\":true}"), 204);
+		assertThat((Boolean) read(body(call(HttpMethod.GET, "/api/v1/rooms/" + code, null, null), 200), "$.locked")).isTrue();
+		var locked = body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", guest("Late K").accessToken(), null), 403);
+		assertThat(read(locked, "$.code").toString()).isEqualTo("ROOM_LOCKED");
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/join", host.accessToken(), null), 200); // thành viên vẫn vào lại được
+	}
+
+	@Test
 	void joiningAnotherRoomLeavesThePreviousLobby() {
 		var a = guest("Hopper");
 		String first = read(body(call(HttpMethod.POST, "/api/v1/rooms", a.accessToken(), "{\"name\":\"Bàn test\"}"), 201), "$.code");
