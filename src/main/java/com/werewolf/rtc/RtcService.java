@@ -74,6 +74,25 @@ public class RtcService {
 				wolf == null ? null : new Room(roomName + "-wolves", join(roomName + "-wolves", userId, wolf)));
 	}
 
+	/** Chủ phòng tắt mic (server mute) mọi track của người đó ở kênh chung; họ tự bật lại được. */
+	void mute(String code, UUID hostId, UUID targetId) {
+		if (!configured()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "RTC_UNAVAILABLE", "LiveKit is not configured");
+		rooms.checkCanMute(code, hostId, targetId);
+		var room = "room-" + code;
+		var identity = targetId.toString();
+		try {
+			var info = call("GetParticipant", Map.of("room", room, "identity", identity), room);
+			if (info == null || !(info.get("tracks") instanceof List<?> tracks)) return; // chưa vào voice: không có gì để tắt
+			for (var t : tracks) {
+				if (t instanceof Map<?, ?> track && track.get("sid") instanceof String sid && !Boolean.TRUE.equals(track.get("muted")))
+					call("MutePublishedTrack", Map.of("room", room, "identity", identity, "track_sid", sid, "muted", true), room);
+			}
+		} catch (RuntimeException e) {
+			log.warn("LiveKit mute failed for {} in {}: {}", targetId, code, e.getMessage());
+			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "RTC_UNAVAILABLE", "Could not reach LiveKit");
+		}
+	}
+
 	@EventListener
 	void onVoiceChanged(Voice.Changed e) {
 		if (!configured()) return;
@@ -111,14 +130,16 @@ public class RtcService {
 		applied.put(code, next);
 	}
 
-	private void call(String method, Map<String, Object> body, String room) {
+	/** Trả JSON trả về, hoặc null khi LiveKit báo 404. */
+	private Map<?, ?> call(String method, Map<String, Object> body, String room) {
 		try {
-			http.post().uri("/twirp/livekit.RoomService/" + method)
+			return http.post().uri("/twirp/livekit.RoomService/" + method)
 					.header("Authorization", "Bearer " + sign(admin(room)))
-					.contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body).retrieve().toBodilessEntity();
+					.contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body).retrieve().body(Map.class);
 		} catch (RestClientResponseException e) {
 			// 404 = người đó chưa/không còn kết nối vào room: bình thường
 			if (e.getStatusCode().value() != 404) throw e;
+			return null;
 		}
 	}
 

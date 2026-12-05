@@ -17,6 +17,7 @@ Cột **Có** trong mục lục: ✅ đã hiện thực ở BE, ⏳ chưa.
 | `POST /rooms/{code}/start` | ✅ |
 | `POST /rooms/{code}/kick` | ⏳ |
 | `POST /rooms/{code}/rtc-token` | ✅ |
+| `POST /rooms/{code}/mute` | ✅ |
 
 ## Lỗi
 
@@ -47,6 +48,7 @@ Theo RFC 9457 (`application/problem+json`, Spring `ProblemDetail`), luôn có `c
 | `NOT_ENOUGH_PLAYERS` | 409 | Bắt đầu khi < 8 người chơi |
 | `ROLE_COUNT_MISMATCH` | 409 | Bắt đầu khi tổng số thẻ vai ≠ số người chơi |
 | `RATE_LIMITED` | 429 | Quá nhiều request (hiện dùng cho: sai mật khẩu phòng 5 lần) |
+| `PLAYER_NOT_IN_ROOM` | 409 | Người được nhắc tới không ở trong phòng |
 | `RTC_UNAVAILABLE` | 503 | Chưa cấu hình LiveKit (thiếu `LIVEKIT_*`), không cấp được token voice |
 
 ## Kiểu dữ liệu dùng chung
@@ -191,6 +193,10 @@ Body `{ "userId": "..." }` → `204`.
 - Lỗi: `401 UNAUTHENTICATED`, `403 FORBIDDEN` (không ở trong phòng), `404 ROOM_NOT_FOUND`, `503 RTC_UNAVAILABLE` (chưa cấu hình LiveKit; FE hiện "chưa có voice", game vẫn chơi được).
 - Cấu hình BE: biến môi trường `LIVEKIT_URL` (`wss://…livekit.cloud`; BE tự suy ra `https://…` cho server API), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`. Không commit secret (`.env` đã nằm trong `.gitignore`).
 - Ma trận quyền theo pha: `GAME_RULES.md` §5 và `infra/README.md` §2.
+
+### `POST /rooms/{code}/mute` (chỉ chủ phòng, phòng `LOBBY`)
+Body `{ "playerId": "<userId>" }` → `204`. BE server-mute (LiveKit `MutePublishedTrack`) mọi track mic đang bật của người đó ở kênh chung. Người đó tự bật lại được (không đổi quyền `canPublish`). Người chưa vào voice thì không có gì để tắt, vẫn `204`. Không có sự kiện STOMP: mọi client thấy mic tắt qua sự kiện `TrackMuted` của livekit-client.
+- Lỗi: `403 FORBIDDEN` (không phải chủ phòng), `404 ROOM_NOT_FOUND`, `409 GAME_IN_PROGRESS` (đang có ván), `409 PLAYER_NOT_IN_ROOM`, `400 VALIDATION_FAILED` (thiếu `playerId`), `503 RTC_UNAVAILABLE` (chưa cấu hình LiveKit hoặc không gọi được LiveKit).
 
 ## Ngoài MVP
 - `POST /rooms/{code}/invites` — mời qua email (MVP chỉ copy link/mã).

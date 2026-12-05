@@ -297,6 +297,14 @@ public class RoomService {
 
 	// ---- Cho game (gọi khi đang giữ lock của phòng) ----
 
+	/** Chủ phòng tắt mic một thành viên: chỉ host, chỉ ở LOBBY, người đó phải trong phòng. */
+	public void checkCanMute(String code, UUID hostId, UUID targetId) {
+		var room = load(code);
+		if (!hostId.equals(room.getHostId())) throw ApiException.forbidden("Only the host can mute members");
+		if (room.getStatus() != Room.Status.LOBBY) throw ApiException.conflict("GAME_IN_PROGRESS", "A game is running");
+		if (!room.isMember(targetId)) throw ApiException.conflict("PLAYER_NOT_IN_ROOM", "That player is not in this room");
+	}
+
 	public record StartMember(UUID id, String displayName) {}
 
 	public record StartInfo(UUID hostId, java.util.List<StartMember> members, RoomSettings settings) {}
