@@ -35,7 +35,8 @@ Các luật còn lại nằm ở §1–§5; mục này chỉ giữ những gì k
 | `RANDOM` | Bốc thăm một thành viên lúc bắt đầu | Như `PLAYER`. |
 
 - Hệ thống **luôn** gửi `NARRATOR_MESSAGE` ở mọi chế độ, để ai cũng theo dõi được diễn biến bằng chữ.
-- Quản trò là người mà rời phòng giữa ván (kể cả mất kết nối quá 10 giây, §4) → ván tiếp tục với quản trò `AUTO` của hệ thống.
+- Quản trò là người mà rời phòng giữa ván (kể cả mất kết nối quá 60 giây, §4) → ván tiếp tục với quản trò `AUTO` của hệ thống.
+- **Đổi quản trò giữa ván** (Kam 05/12): chủ phòng chọn hệ thống (`AUTO`) hoặc một **khán giả** làm quản trò (người chơi đã có vai thì không). Quản trò cũ (nếu là người) thành khán giả. Khán giả vốn đã thấy mọi vai nên không lộ thêm gì.
 - Chế độ `AUTO`: host giữ quyền `SKIP_DISCUSSION`. Chế độ có người: quyền này thuộc quản trò.
 
 Ngoài phạm vi hiện tại: Cupid, Già làng, Kẻ ngốc... Thêm vai = thêm vào `Role` và các nhánh theo vai trong `GameEngine`.
@@ -138,9 +139,17 @@ Không chọn trước khi hết giờ = bỏ lượt.
 ## 4. Người chết, rời phòng, mất kết nối
 - Người chết: ở lại xem, **luôn bị tắt mic**, không hành động, không bầu. Nghe được âm thanh ban ngày; ban đêm không nghe gì.
 - Rời phòng giữa ván (`leave`): coi như chết (`PLAYER_DIED` với `cause: LEFT`), trạng thái `LEFT`, **vai vẫn giấu** tới hết ván. Thợ săn rời thì không được bắn. Vào lại (`join`) trong lúc ván còn chạy → làm khán giả (§4.2).
-- Đóng tab/trình duyệt (Kam chốt 04/12): mất **mọi** kết nối WS quá **10 giây** trong lúc phòng đang chơi → coi như rời phòng (như trên). Tải lại trang (F5) nối lại kịp nên không sao. Trong 10 giây đó vẫn ở trong ván; không gửi action thì coi như bỏ lượt. Ở LOBBY mất kết nối không bị loại.
+- Đóng tab/trình duyệt (Kam chốt 04/12, nới lên 60 giây ngày 05/12 để mất mạng, khoá màn hình điện thoại hay tunnel chập chờn vẫn giữ chỗ và vai): mất **mọi** kết nối WS quá **60 giây** trong lúc phòng đang chơi → coi như rời phòng (như trên). Tải lại trang (F5) hoặc có mạng lại trong 60 giây thì FE tự nối lại và lấy `ROOM_SNAPSHOT`, giữ nguyên vai. Trong 60 giây đó vẫn ở trong ván; không gửi action thì coi như bỏ lượt. Ở LOBBY mất kết nối không bị loại.
 - Quản trò là người rời → quản trò `AUTO` của hệ thống dẫn tiếp (§1.1).
 - Chủ phòng (không phải quản trò, hoặc cả hai) rời → người kế tiếp trong danh sách thành viên (theo thứ tự vào phòng) thành chủ phòng; khi quản trò `AUTO` thì chủ phòng mới có quyền `SKIP_DISCUSSION`.
+
+### 4.0 Quản lý phòng (Kam 05/12)
+
+- **Chơi lại ngay**: hết ván (`ENDED`), chủ phòng hoặc quản trò bấm "Chơi lại" → cả phòng về LOBBY ngay, giữ nguyên cài đặt và số vai, chủ phòng bấm Bắt đầu là có ván mới. Không bấm thì sau 15 giây cũng tự về.
+- **Mời ra (kick)**: chủ phòng mời một thành viên ra khi đang ở LOBBY. Người đó không vào lại phòng này được.
+- **Khoá phòng**: chủ phòng khoá/mở bất cứ lúc nào. Phòng khoá thì người ngoài không vào được, kể cả làm khán giả; thành viên vẫn F5 vào lại được.
+- **Đổi quản trò giữa ván**: §1.1.
+- **Thả emoji** lên avatar của mình: cùng quyền với chat kênh chung (bảng dưới), nên ban đêm không ai thả được và không lộ ai đang thức.
 
 ### 4.1 Chat chữ
 

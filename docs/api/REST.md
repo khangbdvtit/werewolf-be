@@ -15,7 +15,7 @@ Cột **Có** trong mục lục: ✅ đã hiện thực ở BE, ⏳ chưa.
 | (sprint 2) tên phòng bắt buộc, mật khẩu, `roleCounts`, khán giả, ảnh mặc định, chat LOBBY | ✅ |
 | `POST /rooms`, `GET /rooms/lookup`, `GET /rooms/{code}`, `POST /rooms/{code}/join`, `POST /rooms/{code}/leave`, `PATCH /rooms/{code}/settings` | ✅ |
 | `POST /rooms/{code}/start` | ✅ |
-| `POST /rooms/{code}/kick` | ⏳ |
+| `POST /rooms/{code}/kick`, `POST /rooms/{code}/lock`, `POST /rooms/{code}/narrator` | ✅ |
 | `POST /rooms/{code}/rtc-token` | ✅ |
 | `POST /rooms/{code}/mute` | ✅ |
 
@@ -43,6 +43,8 @@ Theo RFC 9457 (`application/problem+json`, Spring `ProblemDetail`), luôn có `c
 | `FORBIDDEN` | 403 | Không có quyền (vd. không phải host, không phải thành viên) |
 | `ROOM_NOT_FOUND` | 404 | Mã/link không khớp phòng nào đang mở |
 | `WRONG_PASSWORD` | 403 | Phòng có mật khẩu mà thiếu hoặc sai |
+| `ROOM_LOCKED` | 403 | Chủ phòng đã khoá phòng, người ngoài không vào được |
+| `KICKED` | 403 | Người này đã bị chủ phòng mời ra, không vào lại phòng này được |
 | `ROOM_FULL` | 409 | Đã đủ `maxPlayers` thành viên (hoặc đủ 20 khán giả khi đang chơi) |
 | `GAME_IN_PROGRESS` | 409 | Phòng đang chơi, không vào/đổi cài đặt được |
 | `NOT_ENOUGH_PLAYERS` | 409 | Bắt đầu khi < 8 người chơi |
@@ -76,6 +78,7 @@ type RoomSummary = {
   playerCount: number;   // số thành viên hiện tại
   maxPlayers: number;
   hasPassword: boolean;  // FE hỏi mật khẩu trước khi gọi join
+  locked: boolean;       // chủ phòng đã khoá: người ngoài không vào được
   inviteUrl: string;     // https://<fe>/r/K7Q2MX — FE hiển thị nút copy link + copy mã
 };
 
@@ -158,17 +161,26 @@ Một endpoint cho ô tìm kiếm. BE chấp nhận:
 → `200 RoomSummary` (xem trước khi vào). Thành viên gọi kèm token → `200 RoomDetail`. `{code}` được chuẩn hoá như trên.
 
 ### `POST /rooms/{code}/join`
-Body (tuỳ chọn) `{ "password"?: string }` → `200 RoomDetail`. Idempotent: đã là thành viên thì không cần mật khẩu. Sai mật khẩu 5 lần trong 30 giây → `429 RATE_LIMITED` trong 30 giây (theo từng user + phòng). Link mời không bao giờ chứa mật khẩu. Phát `PLAYER_JOINED`. Lỗi: `WRONG_PASSWORD`, `ROOM_FULL`, `ROOM_NOT_FOUND`.
+Body (tuỳ chọn) `{ "password"?: string }` → `200 RoomDetail`. Idempotent: đã là thành viên thì không cần mật khẩu (và vào lại được cả khi phòng đã khoá).
+Người ngoài vào phòng đã khoá → `403 ROOM_LOCKED`; người đã bị mời ra → `403 KICKED`. Sai mật khẩu 5 lần trong 30 giây → `429 RATE_LIMITED` trong 30 giây (theo từng user + phòng). Link mời không bao giờ chứa mật khẩu. Phát `PLAYER_JOINED`. Lỗi: `WRONG_PASSWORD`, `ROOM_FULL`, `ROOM_NOT_FOUND`.
 Phòng đang chơi: người vào thành khán giả (`isSpectator = true`, GAME_RULES §4.2).
 
 ### `POST /rooms/{code}/leave` → `204`
-Phát `PLAYER_LEFT`. Host rời → host chuyển cho người kế tiếp trong danh sách (thứ tự vào phòng; host luôn đứng đầu nên đây là người vào sớm nhất còn lại). Đang chơi mà mất kết nối WS quá 10 giây cũng tính là rời (GAME_RULES §4). Người đang được chọn làm quản trò rời → quản trò về `AUTO` (phát `SETTINGS_UPDATED`). Phòng trống bị đóng.
+Phát `PLAYER_LEFT` (`kicked: false`). Host rời → host chuyển cho người kế tiếp trong danh sách (thứ tự vào phòng; host luôn đứng đầu nên đây là người vào sớm nhất còn lại). Đang chơi mà mất kết nối WS quá 60 giây cũng tính là rời (GAME_RULES §4). Người đang được chọn làm quản trò rời → quản trò về `AUTO` (phát `SETTINGS_UPDATED`). Phòng trống bị đóng.
 
 ### `PATCH /rooms/{code}/settings` (host, chỉ khi `LOBBY`)
 Body `Partial<RoomSettings>` (với `narrator` phải gửi cả object) → `200 RoomDetail`. Phát `SETTINGS_UPDATED`. `maxPlayers` không được nhỏ hơn số thành viên hiện tại. `roleCounts` sai giới hạn (§2) → `400 VALIDATION_FAILED`.
 
-### `POST /rooms/{code}/kick` ⏳ (host, chỉ khi `LOBBY`)
-Body `{ "userId": "..." }` → `204`.
+### `POST /rooms/{code}/kick` (host, chỉ khi `LOBBY`)
+Body `{ "userId": "..." }` → `204`. Người đó bị đưa ra khỏi phòng (phát `PLAYER_LEFT` với `kicked: true`) và không vào lại phòng này được (`403 KICKED`).
+Lỗi: `403 FORBIDDEN` (không phải host), `409 GAME_IN_PROGRESS`, `409 PLAYER_NOT_IN_ROOM`, `400 VALIDATION_FAILED` (thiếu `userId` hoặc tự kick mình).
+
+### `POST /rooms/{code}/lock` (host, mọi lúc)
+Body `{ "locked": boolean }` → `204`. Phát `ROOM_LOCKED { locked }` khi đổi. Phòng khoá: người ngoài không vào được (kể cả làm khán giả), thành viên hiện có vẫn ở lại và F5 vẫn vào lại được.
+
+### `POST /rooms/{code}/narrator` (host, chỉ khi đang có ván)
+Body `{ "playerId": string | null }` → `204`. Đổi quản trò giữa ván (GAME_RULES §1.1): `null` = hệ thống dẫn (`AUTO`), hoặc id của một **khán giả** (người không có vai). Quản trò cũ (nếu là người) thành khán giả. Phát `NARRATOR_CHANGED`.
+Lỗi: `403 FORBIDDEN` (không phải host), `409 PHASE_MISMATCH` (không có ván), `400 VALIDATION_FAILED` (người được chọn không phải khán giả).
 
 ### `POST /rooms/{code}/start` (host)
 → `202`. Kết quả đến qua WebSocket (`GAME_STARTED`). Lỗi: `NOT_ENOUGH_PLAYERS` (< 8 người chơi, không tính quản trò là người), `ROLE_COUNT_MISMATCH`, `GAME_IN_PROGRESS`.

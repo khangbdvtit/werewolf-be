@@ -18,6 +18,7 @@
 | Subscribe | `/user/queue/errors` | Lỗi khi xử lý action do user gửi. |
 | Send | `/app/rooms/{code}/actions` | Mọi hành động trong ván. |
 | Send | `/app/rooms/{code}/chat` | Chat chữ `{ text, channel?: "ROOM" \| "SPECTATOR" }` (≤ 200 ký tự, mặc định `ROOM`). Quyền chat: GAME_RULES §4.1. ✅ kênh `ROOM` ở LOBBY |
+| Send | `/app/rooms/{code}/react` | Thả emoji lên avatar của mình `{ emoji }`, emoji thuộc `👍 😂 😮 😡 😢 🤔 👏 🐺`. Cùng quyền với chat kênh `ROOM` (GAME_RULES §4.1); ở LOBBY ai cũng được. Bấm dồn dưới 0,7 giây bị bỏ qua (không báo lỗi). |
 | Send | `/app/rooms/{code}/sync` | Xin snapshot đầy đủ (sau reconnect / hổng `seq`). |
 
 > Thông tin bí mật **không bao giờ** đi qua `/topic`. Nhóm sói nhận tin của nhau qua `/user/queue/events` của từng con sói (server fan-out).
@@ -50,7 +51,7 @@ type Action =
   | { type: "VOTE"; targetId: string | null }           // Bỏ phiếu ban ngày; null = bỏ phiếu trắng
   | { type: "WOLF_CHAT"; text: string }                 // Chat text giữa sói ban đêm, ≤ 200 ký tự
   | { type: "SKIP_DISCUSSION" }                         // Host (khi quản trò AUTO) hoặc quản trò: kết thúc thảo luận sớm
-  | { type: "ADVANCE_PHASE" };                          // Chỉ quản trò là người: kết thúc sớm pha đang chạy
+  | { type: "ADVANCE_PHASE" };                          // Quản trò là người: kết thúc sớm pha đang chạy. Trong ENDED: chủ phòng hoặc quản trò đưa cả phòng về LOBBY ngay (chơi lại)
 ```
 
 Có thể đổi lựa chọn nhiều lần trước khi hết giờ; lựa chọn cuối cùng có hiệu lực. Server kiểm tra pha, vai, người còn sống, mục tiêu hợp lệ; sai thì gửi lỗi về `/user/queue/errors`:
@@ -66,7 +67,10 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | type | payload | Khi nào |
 |---|---|---|
 | `PLAYER_JOINED` | `{ player: Member }` | Có người vào phòng (kể cả vào lại làm khán giả) |
-| `PLAYER_LEFT` | `{ playerId, newHostId: string \| null }` | Rời/bị kick, hoặc mất kết nối quá 10 giây khi đang chơi (GAME_RULES §4). `newHostId`: người kế tiếp trong danh sách khi chủ phòng rời |
+| `PLAYER_LEFT` | `{ playerId, newHostId: string \| null, kicked: boolean }` | Rời/bị kick, hoặc mất kết nối quá 60 giây khi đang chơi (GAME_RULES §4). `newHostId`: người kế tiếp trong danh sách khi chủ phòng rời. `kicked`: chủ phòng mời ra (FE của người đó rời trang và báo lý do) |
+| `ROOM_LOCKED` | `{ locked }` | Chủ phòng khoá/mở phòng |
+| `REACTION` | `{ fromId, emoji }` | Có người thả emoji (FE hiện trên avatar vài giây) |
+| `NARRATOR_CHANGED` | `{ playerId: string \| null, previousId: string \| null }` | Chủ phòng đổi quản trò giữa ván. `playerId` null = hệ thống. Người mới thôi là khán giả (`isSpectator = false`), quản trò cũ (nếu là người) thành khán giả |
 | `PLAYER_CONNECTION` | `{ playerId, connected }` | Mất/có lại kết nối WS |
 | `SETTINGS_UPDATED` | `{ settings: RoomSettings }` | Host đổi cài đặt, hoặc quản trò được chọn rời phòng (về `AUTO`) |
 | `GAME_STARTED` | `{ gameId, narrator: { mode: "AUTO" \| "PLAYER", playerId: string \| null }, players: [{id, displayName, seat}], roleCounts: {WEREWOLF: 2, SEER: 1, BODYGUARD: 1, WITCH: 1, VILLAGER: 3} }` | Bắt đầu ván. `RANDOM` đã được bốc thành `PLAYER`. `players` không gồm quản trò |
@@ -79,8 +83,8 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | `NARRATOR_MESSAGE` | `{ id, text, key, params }` | Lời dẫn bằng chữ của hệ thống, ở mọi chế độ quản trò. `key` + `params` để FE tự dịch/định dạng (vd. `key: "NIGHT_FALLS"`, `params: {day: 2}`); `text` là bản tiếng Việt sẵn dùng. FE hiện kiểu gõ từng ký tự trong dòng dưới danh sách thẻ; tin mới đến khi tin cũ chưa gõ xong thì hiện hết tin cũ ngay rồi gõ tin mới |
 | `ROLE_PICK_STARTED` | `{ cardCount, endsAt }` | Chế độ `PICK`: hiện hàng thẻ úp |
 | `CARD_PICKED` | `{ index, playerId, auto: boolean }` | Chế độ `PICK`: thẻ `index` đã có người lấy (không lộ vai). `auto = true` khi hệ thống chia lúc hết giờ. Người lấy nhận `ROLE_ASSIGNED` riêng. Thứ tự sự kiện theo `seq` là thứ tự server chấp nhận |
-| `PLAYER_DIED` | `{ playerId, cause: "LEFT" \| "SHOT", by: string \| null }` | Chết ngoài đêm/bỏ phiếu: rời phòng giữa ván (kể cả mất kết nối quá 10 giây), hoặc bị Thợ săn bắn (`by` = Thợ săn). Không có vai |
-| `RETURNED_TO_LOBBY` | `{ room: RoomDetail }` | Hết pha `ENDED` (15s hoặc quản trò bấm `ADVANCE_PHASE`): phòng về LOBBY, khán giả thành thành viên nếu còn chỗ. FE thay state phòng bằng `room` |
+| `PLAYER_DIED` | `{ playerId, cause: "LEFT" \| "SHOT", by: string \| null }` | Chết ngoài đêm/bỏ phiếu: rời phòng giữa ván (kể cả mất kết nối quá 60 giây), hoặc bị Thợ săn bắn (`by` = Thợ săn). Không có vai |
+| `RETURNED_TO_LOBBY` | `{ room: RoomDetail }` | Hết pha `ENDED` (15s, hoặc chủ phòng/quản trò bấm `ADVANCE_PHASE` để chơi lại ngay): phòng về LOBBY, khán giả thành thành viên nếu còn chỗ. FE thay state phòng bằng `room` |
 | `GAME_ENDED` | `{ winner: "VILLAGERS" | "WEREWOLVES", roles: [{playerId, role, alive}] }` | Kết thúc ván, lộ toàn bộ vai (lần đầu người chơi thấy vai người khác) |
 
 ## Sự kiện riêng — `/user/queue/events`

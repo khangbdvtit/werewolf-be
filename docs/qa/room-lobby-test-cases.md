@@ -125,3 +125,21 @@ Luồng (Kam 03/12): Tạo phòng (tên + mật khẩu) → **màn hình phân v
 | UI_11 | Xoay ngang điện thoại | Số cột cập nhật theo chiều rộng mới, không mất trạng thái |
 | UI_12 | Thẻ dùng được bằng bàn phím (Tab, Enter/Space để lật) và có nhãn cho trình đọc màn hình (không đọc tên vai của thẻ úp) | Đúng |
 | UI_13 | Ảnh đại diện lỗi tải | Hiện ảnh mặc định |
+
+## 8. Quản lý phòng, chơi lại, vào lại, emoji (Kam 05/12)
+
+| ID | Tình huống | Kỳ vọng |
+|---|---|---|
+| RM_01 | Hết ván, chủ phòng bấm "Chơi lại" | Cả phòng về màn hình phân vai ngay, giữ cài đặt và số vai; không bấm thì 15 giây sau cũng tự về |
+| RM_02 | Người không phải chủ phòng (và không phải quản trò) ở màn hết ván | Không có nút "Chơi lại", thấy "Chờ chủ phòng…" |
+| RM_03 | Chủ phòng mời một người ra ở LOBBY | Người đó về trang chủ với thông báo; vào lại bằng link → `403 KICKED` |
+| RM_04 | Mời ra khi đang chơi / người không phải chủ phòng gọi kick | `409 GAME_IN_PROGRESS` / `403 FORBIDDEN` |
+| RM_05 | Chủ phòng khoá phòng | Người ngoài vào → `403 ROOM_LOCKED`; thành viên F5 vẫn vào lại được; mở khoá thì vào bình thường |
+| RM_06 | Đổi quản trò giữa ván sang một khán giả | Khán giả đó thành quản trò (nói mọi kênh, bấm được kết thúc pha); quản trò cũ thành khán giả |
+| RM_07 | Đổi quản trò sang một người chơi đang có vai | `400 VALIDATION_FAILED` |
+| RC_R1 | Mất mạng 30 giây giữa ván rồi có lại | Tự nối lại, giữ vai và chỗ, thấy đúng pha hiện tại |
+| RC_R2 | Mất kết nối quá 60 giây giữa ván | Bị coi là rời phòng (`PLAYER_DIED` `cause: LEFT`), vai vẫn giấu |
+| RC_R3 | Đang mất kết nối | FE báo "Mất kết nối, đang nối lại…" và không cho gửi |
+| EM_01 | Thả emoji lúc thảo luận | Cả phòng thấy emoji trên avatar người thả trong vài giây |
+| EM_02 | Thả emoji ban đêm, khi đã chết, khi bị câm, khi là khán giả | Bị từ chối `CHAT_NOT_ALLOWED`, không ai thấy |
+| EM_03 | Bấm emoji liên tục | Tối đa khoảng 1 emoji mỗi 0,7 giây, không báo lỗi |
