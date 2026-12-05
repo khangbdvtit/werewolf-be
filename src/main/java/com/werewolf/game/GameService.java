@@ -87,7 +87,9 @@ public class GameService implements GameHooks {
 	void act(String code, UUID userId, GameAction action) {
 		locks.run(code, () -> withEvictOnError(code, () -> {
 			var g = store.find(code).orElseThrow(() -> GameEngine.bad("PHASE_MISMATCH", "No game is running"));
-			if (g.getPhase() == Phase.ENDED && "ADVANCE_PHASE".equals(action.type()) && userId.equals(g.getNarratorId())) {
+			// Chơi lại ngay: chủ phòng hoặc quản trò đưa cả phòng về LOBBY mà không chờ hết 15 giây.
+			if (g.getPhase() == Phase.ENDED && "ADVANCE_PHASE".equals(action.type())
+					&& (userId.equals(g.getNarratorId()) || userId.equals(g.getHostId()))) {
 				close(code);
 				return;
 			}
@@ -250,6 +252,27 @@ public class GameService implements GameHooks {
 		var out = new Outbox();
 		engine.chat(g, userId, text, channel, spectator, out);
 		dispatch(g, out, rooms.spectatorIds(code));
+	}
+
+	@Override
+	public void react(String code, UUID userId, String emoji, boolean spectator) {
+		var g = store.find(code).orElseThrow(() -> GameEngine.bad("PHASE_MISMATCH", "No game is running"));
+		var out = new Outbox();
+		engine.react(g, userId, emoji, spectator, out);
+		dispatch(g, out, rooms.spectatorIds(code));
+	}
+
+	/** POST /rooms/{code}/narrator: chủ phòng đổi quản trò giữa ván ({@code newId} null = hệ thống). */
+	void changeNarrator(String code, UUID hostId, UUID newId) {
+		locks.run(code, () -> withEvictOnError(code, () -> {
+			var g = store.find(code).orElseThrow(() -> ApiException.conflict("PHASE_MISMATCH", "No game is running"));
+			var old = g.getNarratorId();
+			if (java.util.Objects.equals(old, newId)) return;
+			rooms.swapNarrator(code, hostId, old, newId);
+			var out = new Outbox();
+			engine.changeNarrator(g, newId, out);
+			persist(g, out, g.getVersion());
+		}));
 	}
 
 	@Override
