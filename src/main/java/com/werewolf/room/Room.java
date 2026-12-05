@@ -19,8 +19,16 @@ class Room {
 
 	enum Status { LOBBY, IN_GAME }
 
-	/** {@code spectator}: vào khi ván đang chạy (GAME_RULES §4.2), không tính vào maxPlayers. */
-	record Member(UUID userId, String displayName, String avatarUrl, Instant joinedAt, boolean spectator) {}
+	/**
+	 * {@code spectator}: vào khi ván đang chạy (GAME_RULES §4.2), không tính vào maxPlayers.
+	 * {@code bot}: người chơi giả do server điều khiển (§4.3), không có tài khoản hay kết nối.
+	 */
+	record Member(UUID userId, String displayName, String avatarUrl, Instant joinedAt, boolean spectator, boolean bot) {
+
+		Member withSpectator(boolean value) {
+			return new Member(userId, displayName, avatarUrl, joinedAt, value, bot);
+		}
+	}
 
 	private String code;
 	private String name;
@@ -48,6 +56,10 @@ class Room {
 
 	long playerCount() {
 		return members.stream().filter(m -> !m.spectator()).count();
+	}
+
+	boolean hasHumans() {
+		return members.stream().anyMatch(m -> !m.bot());
 	}
 
 	long spectatorCount() {

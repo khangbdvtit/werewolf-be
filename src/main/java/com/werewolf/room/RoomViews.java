@@ -12,7 +12,7 @@ final class RoomViews {
 			boolean hasPassword, boolean locked, String inviteUrl) {}
 
 	record MemberView(UUID id, String displayName, String avatarUrl, boolean isHost, boolean isSpectator,
-			boolean connected) {}
+			boolean connected, boolean isBot) {}
 
 	record RoomDetail(String code, String name, UUID hostId, Room.Status status, int playerCount, int maxPlayers,
 			boolean hasPassword, boolean locked, String inviteUrl, List<MemberView> players, RoomSettings settings) {}

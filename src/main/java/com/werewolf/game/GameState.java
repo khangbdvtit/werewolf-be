@@ -47,6 +47,8 @@ class GameState {
 	private UUID hostId;
 	/** null = quản trò tự động. */
 	private UUID narratorId;
+	/** Người chơi giả do server điều khiển (BotBrain). */
+	private Set<UUID> bots = new HashSet<>();
 	private RoomSettings settings;
 	private List<Player> players = new ArrayList<>();
 

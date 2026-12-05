@@ -126,6 +126,26 @@ class RoomIntegrationTest extends IntegrationTest {
 	}
 
 	@Test
+	void hostAddsAndRemovesBots() {
+		var host = guest("Host Bot");
+		String code = read(body(call(HttpMethod.POST, "/api/v1/rooms", host.accessToken(),
+				"{\"name\":\"Bàn bot\",\"settings\":{\"maxPlayers\":8}}"), 201), "$.code");
+		String detail = null;
+		for (int i = 0; i < 7; i++) detail = body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/bots", host.accessToken(), null), 200);
+		assertThat(read(detail, "$.playerCount").toString()).isEqualTo("8");
+		assertThat((Boolean) read(detail, "$.players[1].isBot")).isTrue();
+		assertThat(read(detail, "$.players[1].displayName").toString()).isEqualTo("Bot 1");
+		var full = body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/bots", host.accessToken(), null), 409);
+		assertThat(read(full, "$.code").toString()).isEqualTo("ROOM_FULL");
+
+		String botId = read(detail, "$.players[1].id");
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/kick", host.accessToken(), "{\"userId\":\"" + botId + "\"}"), 204);
+		// chủ phòng rời: phòng chỉ còn bot nên đóng
+		body(call(HttpMethod.POST, "/api/v1/rooms/" + code + "/leave", host.accessToken(), null), 204);
+		body(call(HttpMethod.GET, "/api/v1/rooms/" + code, null, null), 404);
+	}
+
+	@Test
 	void joiningAnotherRoomLeavesThePreviousLobby() {
 		var a = guest("Hopper");
 		String first = read(body(call(HttpMethod.POST, "/api/v1/rooms", a.accessToken(), "{\"name\":\"Bàn test\"}"), 201), "$.code");

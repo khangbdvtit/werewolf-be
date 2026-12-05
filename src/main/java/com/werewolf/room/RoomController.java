@@ -70,6 +70,11 @@ class RoomController {
 		rooms.kick(code, id(jwt), req.userId());
 	}
 
+	@PostMapping("/api/v1/rooms/{code}/bots")
+	RoomViews.RoomDetail addBot(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
+		return rooms.addBot(code, id(jwt));
+	}
+
 	@PostMapping("/api/v1/rooms/{code}/lock")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void lock(@PathVariable String code, @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody LockRequest req) {

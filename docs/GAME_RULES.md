@@ -151,6 +151,14 @@ Không chọn trước khi hết giờ = bỏ lượt.
 - **Đổi quản trò giữa ván**: §1.1.
 - **Thả emoji** lên avatar của mình: cùng quyền với chat kênh chung (bảng dưới), nên ban đêm không ai thả được và không lộ ai đang thức.
 
+### 4.3 Bot chơi thử (Kam 05/12)
+
+Để chơi một mình hoặc đủ 8 người, chủ phòng thêm bot ở LOBBY. Bot là người chơi giả do server điều khiển, không AI:
+
+- Theo đúng luật như người thật: mỗi pha, sau 1,5–4,5 giây "suy nghĩ", bot gửi đúng loại lệnh của vai qua engine (lấy thẻ, Sói cắn, Tiên tri soi, Bảo vệ che, Pháp sư câm, Phù thủy cứu/độc/bỏ qua, Thợ săn bắn, bỏ phiếu). Lựa chọn ngẫu nhiên trong các mục tiêu hợp lệ, nên không che hai đêm liền, không câm cùng người hai đêm liền, bị câm thì không bầu.
+- Khôn ở mức đơn giản: Sói không cắn hay treo đồng bọn, Kẻ phản bội không treo các Sói nó biết, Tiên tri không soi lại người đã soi (trừ khi đã soi hết). Sói nguyền không dùng lời nguyền. Phù thủy cứu người bị cắn một nửa số lần, thỉnh thoảng (1/4) dùng bình độc.
+- Không mic, không chat, không thả emoji, không làm quản trò.
+
 ### 4.1 Chat chữ
 
 Gửi qua STOMP `/app/rooms/{code}/chat`, tối đa 200 ký tự, phát cho cả phòng bằng sự kiện `CHAT_MESSAGE`. Không lưu lịch sử (vào sau không thấy tin cũ).

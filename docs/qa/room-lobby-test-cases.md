@@ -143,3 +143,9 @@ Luồng (Kam 03/12): Tạo phòng (tên + mật khẩu) → **màn hình phân v
 | EM_01 | Thả emoji lúc thảo luận | Cả phòng thấy emoji trên avatar người thả trong vài giây |
 | EM_02 | Thả emoji ban đêm, khi đã chết, khi bị câm, khi là khán giả | Bị từ chối `CHAT_NOT_ALLOWED`, không ai thấy |
 | EM_03 | Bấm emoji liên tục | Tối đa khoảng 1 emoji mỗi 0,7 giây, không báo lỗi |
+| BOT_01 | Chủ phòng thêm 7 bot vào phòng 1 người | Đủ 8 người, mỗi bot có nhãn "Bot", bắt đầu được |
+| BOT_02 | Thêm bot khi phòng đầy / khi đang chơi / không phải chủ phòng | `409 ROOM_FULL` / `409 GAME_IN_PROGRESS` / `403 FORBIDDEN` |
+| BOT_03 | Ván có bot | Bot lấy thẻ, hành động ban đêm và bỏ phiếu trong vài giây đầu mỗi pha; không có lệnh nào bị từ chối; ván đi tới hết |
+| BOT_04 | Bot là Sói / Tiên tri | Không cắn hay treo đồng bọn / không soi lại người đã soi |
+| BOT_05 | Chủ phòng mời bot ra; người thật cuối cùng rời phòng chỉ còn bot | Bot biến khỏi danh sách; phòng đóng |
+| RULE_01 | Bấm "Luật chơi" ở sảnh hoặc trong ván | Mở hộp tóm tắt luật và các vai, đóng bằng Esc hoặc nút Đóng |

@@ -51,6 +51,7 @@ public class RoomService {
 	private final EventSender events;
 	private final PresenceTracker presence;
 	private final String feBaseUrl;
+	private final String defaultAvatarUrl;
 	private final RoomLocks locks;
 	private final GameHooks game;
 
@@ -63,6 +64,7 @@ public class RoomService {
 		this.events = events;
 		this.presence = presence;
 		this.feBaseUrl = props.feBaseUrl().replaceAll("/+$", "");
+		this.defaultAvatarUrl = props.defaultAvatarUrl();
 	}
 
 	RoomDetail create(UUID userId, String name, String password, RoomSettings.Patch patch) {
@@ -75,7 +77,7 @@ public class RoomService {
 		room.setHostId(userId);
 		if (password != null) room.setPasswordHash(BCRYPT.encode(password));
 		room.setCreatedAt(Instant.now());
-		room.getMembers().add(new Room.Member(userId, user.displayName(), user.avatarUrl(), Instant.now(), false));
+		room.getMembers().add(new Room.Member(userId, user.displayName(), user.avatarUrl(), Instant.now(), false, false));
 		room.setSettings(validate(settings, room));
 
 		for (int i = 0; i < MAX_CREATE_ATTEMPTS; i++) {
@@ -121,7 +123,7 @@ public class RoomService {
 					: room.playerCount() >= room.getSettings().maxPlayers()) {
 				throw ApiException.conflict("ROOM_FULL", "Room " + code + " is full");
 			}
-			var member = new Room.Member(userId, user.displayName(), user.avatarUrl(), Instant.now(), spectator);
+			var member = new Room.Member(userId, user.displayName(), user.avatarUrl(), Instant.now(), spectator, false);
 			room.getMembers().add(member);
 			var seq = room.nextSeq();
 			store.save(room);
@@ -149,6 +151,26 @@ public class RoomService {
 			// shortcut: kết nối STOMP của người bị mời ra vẫn nhận sự kiện công khai tới khi FE tự rời trang.
 			remove(code, targetId, true);
 			return null;
+		});
+	}
+
+	/** Chủ phòng thêm một bot chơi thử (chỉ ở LOBBY, còn chỗ). Bỏ bot bằng {@link #kick}. */
+	RoomDetail addBot(String rawCode, UUID hostId) {
+		var code = code(rawCode);
+		return locked(code, () -> {
+			var room = load(code);
+			if (!hostId.equals(room.getHostId())) throw ApiException.forbidden("Only the host can add bots");
+			if (room.getStatus() != Room.Status.LOBBY) throw ApiException.conflict("GAME_IN_PROGRESS", "A game is running");
+			if (room.playerCount() >= room.getSettings().maxPlayers()) throw ApiException.conflict("ROOM_FULL", "Room " + code + " is full");
+			var names = room.getMembers().stream().map(Room.Member::displayName).collect(java.util.stream.Collectors.toSet());
+			int n = 1;
+			while (names.contains("Bot " + n)) n++;
+			var bot = new Room.Member(UUID.randomUUID(), "Bot " + n, defaultAvatarUrl, Instant.now(), false, true);
+			room.getMembers().add(bot);
+			var seq = room.nextSeq();
+			store.save(room);
+			events.toRoom(code, seq, "PLAYER_JOINED", new PlayerJoined(memberView(room, bot)));
+			return detail(room);
 		});
 	}
 
@@ -199,7 +221,7 @@ public class RoomService {
 			boolean wasPlayer = !room.member(userId).orElseThrow().spectator();
 			room.getMembers().removeIf(m -> m.userId().equals(userId));
 			store.clearRoomOf(userId, code);
-			if (room.getMembers().isEmpty()) {
+			if (!room.hasHumans()) { // chỉ còn bot thì không ai chơi nữa
 				store.delete(code);
 				locks.remove(code);
 				if (room.getStatus() == Room.Status.IN_GAME) game.onRoomClosed(code);
@@ -207,7 +229,7 @@ public class RoomService {
 			}
 			UUID newHost = null;
 			if (userId.equals(room.getHostId())) {
-				newHost = room.getMembers().getFirst().userId();
+				newHost = room.getMembers().stream().filter(m -> !m.bot()).findFirst().orElseThrow().userId();
 				room.setHostId(newHost);
 			}
 			var narrator = room.getSettings().narrator();
@@ -331,7 +353,7 @@ public class RoomService {
 		if (s.totalCards() > s.maxPlayers()) throw ApiException.badRequest("roleCounts total exceeds maxPlayers");
 		var n = s.narrator();
 		if (n.mode() == NarratorMode.PLAYER) {
-			if (n.playerId() == null || !room.isMember(n.playerId())) {
+			if (n.playerId() == null || room.member(n.playerId()).filter(m -> !m.bot()).isEmpty()) {
 				throw ApiException.badRequest("narrator.playerId must be a member of the room");
 			}
 		} else if (n.playerId() != null) {
@@ -396,13 +418,13 @@ public class RoomService {
 			var m = members.get(i);
 			boolean spectator = m.userId().equals(oldId) || (m.spectator() && !m.userId().equals(newId));
 			if (spectator != m.spectator()) {
-				members.set(i, new Room.Member(m.userId(), m.displayName(), m.avatarUrl(), m.joinedAt(), spectator));
+				members.set(i, m.withSpectator(spectator));
 			}
 		}
 		store.save(room);
 	}
 
-	public record StartMember(UUID id, String displayName) {}
+	public record StartMember(UUID id, String displayName, boolean bot) {}
 
 	public record StartInfo(UUID hostId, java.util.List<StartMember> members, RoomSettings settings) {}
 
@@ -412,7 +434,7 @@ public class RoomService {
 		if (!userId.equals(room.getHostId())) throw ApiException.forbidden("Only the host can start the game");
 		if (room.getStatus() != Room.Status.LOBBY) throw ApiException.conflict("GAME_IN_PROGRESS", "A game is running");
 		var members = room.getMembers().stream().filter(m -> !m.spectator())
-				.map(m -> new StartMember(m.userId(), m.displayName())).toList();
+				.map(m -> new StartMember(m.userId(), m.displayName(), m.bot())).toList();
 		return new StartInfo(room.getHostId(), members, room.getSettings());
 	}
 
@@ -432,7 +454,7 @@ public class RoomService {
 			for (int i = 0; i < members.size(); i++) {
 				var m = members.get(i);
 				if (m.spectator() && players < max) {
-					members.set(i, new Room.Member(m.userId(), m.displayName(), m.avatarUrl(), m.joinedAt(), false));
+					members.set(i, m.withSpectator(false));
 					players++;
 				}
 			}
@@ -478,7 +500,7 @@ public class RoomService {
 
 	private MemberView memberView(Room r, Room.Member m) {
 		return new MemberView(m.userId(), m.displayName(), m.avatarUrl(), m.userId().equals(r.getHostId()),
-				m.spectator(), presence.isConnected(m.userId()));
+				m.spectator(), m.bot() || presence.isConnected(m.userId()), m.bot());
 	}
 
 	private String inviteUrl(Room r) {

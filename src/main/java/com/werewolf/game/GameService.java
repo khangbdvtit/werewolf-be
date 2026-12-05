@@ -65,7 +65,10 @@ public class GameService implements GameHooks {
 			UUID narratorId = switch (narrator.mode()) {
 				case AUTO -> null;
 				case PLAYER -> narrator.playerId();
-				case RANDOM -> members.get(random.nextInt(members.size())).id();
+				case RANDOM -> {
+					var humans = members.stream().filter(m -> !m.bot()).toList(); // bot không làm quản trò
+					yield humans.get(random.nextInt(humans.size())).id();
+				}
 			};
 			var seats = members.stream().filter(m -> !m.id().equals(narratorId))
 					.map(m -> new GameEngine.Seat(m.id(), m.displayName())).toList();
@@ -79,6 +82,7 @@ public class GameService implements GameHooks {
 			rooms.markInGame(code);
 			var out = new Outbox();
 			var g = engine.create(code, seats, narratorId, info.hostId(), info.settings(), out);
+			members.stream().filter(RoomService.StartMember::bot).forEach(m -> g.getBots().add(m.id()));
 			persist(g, out, -1);
 		});
 	}
@@ -131,7 +135,33 @@ public class GameService implements GameHooks {
 		dispatch(g, out, spectators);
 		sendViews(g, spectators);
 		publisher.publishEvent(new Voice.Changed(g.getRoomCode(), voices(g, spectators)));
-		if (g.getVersion() != oldVersion) schedule(g);
+		if (g.getVersion() != oldVersion) {
+			schedule(g);
+			scheduleBots(g);
+		}
+	}
+
+	/** Mỗi pha mới: mỗi bot nghĩ 1,5–4,5 giây rồi hành động (nếu vai/pha cho phép), như người thật. */
+	private void scheduleBots(GameState g) {
+		var code = g.getRoomCode();
+		var version = g.getVersion();
+		for (var bot : g.getBots()) {
+			timers.schedule(() -> botAct(code, version, bot), 1500 + random.nextInt(3000), TimeUnit.MILLISECONDS);
+		}
+	}
+
+	private void botAct(String code, long version, UUID bot) {
+		try {
+			locks.run(code, () -> withEvictOnError(code, () -> store.find(code).filter(g -> g.getVersion() == version).ifPresent(g -> {
+				var action = BotBrain.decide(g, bot, random);
+				if (action == null) return;
+				var out = new Outbox();
+				engine.handle(g, bot, action, out);
+				persist(g, out, version);
+			})));
+		} catch (RuntimeException e) {
+			log.warn("Bot {} could not act in room {}: {}", bot, code, e.getMessage());
+		}
 	}
 
 	private void schedule(GameState g) {

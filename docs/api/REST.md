@@ -16,6 +16,7 @@ Cột **Có** trong mục lục: ✅ đã hiện thực ở BE, ⏳ chưa.
 | `POST /rooms`, `GET /rooms/lookup`, `GET /rooms/{code}`, `POST /rooms/{code}/join`, `POST /rooms/{code}/leave`, `PATCH /rooms/{code}/settings` | ✅ |
 | `POST /rooms/{code}/start` | ✅ |
 | `POST /rooms/{code}/kick`, `POST /rooms/{code}/lock`, `POST /rooms/{code}/narrator` | ✅ |
+| `POST /rooms/{code}/bots` | ✅ |
 | `POST /rooms/{code}/rtc-token` | ✅ |
 | `POST /rooms/{code}/mute` | ✅ |
 
@@ -88,7 +89,8 @@ type Member = {
   avatarUrl: string;
   isHost: boolean;
   isSpectator: boolean;  // vào khi ván đang chạy (GAME_RULES §4.2)
-  connected: boolean;    // đang có kết nối WebSocket
+  connected: boolean;    // đang có kết nối WebSocket (bot luôn true)
+  isBot: boolean;        // người chơi giả do server điều khiển (GAME_RULES §4.3)
 };
 
 type RoomDetail = RoomSummary & {
@@ -174,6 +176,10 @@ Body `Partial<RoomSettings>` (với `narrator` phải gửi cả object) → `20
 ### `POST /rooms/{code}/kick` (host, chỉ khi `LOBBY`)
 Body `{ "userId": "..." }` → `204`. Người đó bị đưa ra khỏi phòng (phát `PLAYER_LEFT` với `kicked: true`) và không vào lại phòng này được (`403 KICKED`).
 Lỗi: `403 FORBIDDEN` (không phải host), `409 GAME_IN_PROGRESS`, `409 PLAYER_NOT_IN_ROOM`, `400 VALIDATION_FAILED` (thiếu `userId` hoặc tự kick mình).
+
+### `POST /rooms/{code}/bots` (host, chỉ khi `LOBBY`; không body)
+→ `200 RoomDetail`. Thêm một bot chơi thử tên "Bot N" (ảnh mặc định), phát `PLAYER_JOINED` với `isBot: true`. Bot tính vào số người chơi và `maxPlayers`, không làm quản trò được (kể cả `RANDOM`). Bỏ bot bằng `POST /rooms/{code}/kick`. Phòng chỉ còn bot (người cuối rời) thì đóng.
+Lỗi: `403 FORBIDDEN` (không phải host), `409 GAME_IN_PROGRESS`, `409 ROOM_FULL`.
 
 ### `POST /rooms/{code}/lock` (host, mọi lúc)
 Body `{ "locked": boolean }` → `204`. Phát `ROOM_LOCKED { locked }` khi đổi. Phòng khoá: người ngoài không vào được (kể cả làm khán giả), thành viên hiện có vẫn ở lại và F5 vẫn vào lại được.
