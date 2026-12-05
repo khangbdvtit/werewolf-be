@@ -27,7 +27,7 @@ class PresenceTracker {
 	private final Map<UUID, Integer> sessions = new ConcurrentHashMap<>();
 	private final RoomService rooms;
 	private final ScheduledExecutorService timers = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
-	Duration leaveAfter = Duration.ofSeconds(10);
+	Duration leaveAfter = Duration.ofSeconds(60);
 
 	PresenceTracker(@Lazy RoomService rooms) {
 		this.rooms = rooms;

@@ -147,7 +147,7 @@ class GameIntegrationTest extends IntegrationTest {
 			assertThat(p.isAlive()).isFalse();
 			assertThat(p.getRevealedRole()).isNull();
 		} finally {
-			ReflectionTestUtils.setField(tracker, "leaveAfter", Duration.ofSeconds(10));
+			ReflectionTestUtils.setField(tracker, "leaveAfter", Duration.ofSeconds(60));
 		}
 	}
 
