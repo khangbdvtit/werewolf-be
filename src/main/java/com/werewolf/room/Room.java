@@ -23,7 +23,12 @@ class Room {
 	 * {@code spectator}: vào khi ván đang chạy (GAME_RULES §4.2), không tính vào maxPlayers.
 	 * {@code bot}: người chơi giả do server điều khiển (§4.3), không có tài khoản hay kết nối.
 	 */
-	record Member(UUID userId, String displayName, String avatarUrl, Instant joinedAt, boolean spectator, boolean bot) {
+	record Member(UUID userId, String displayName, String avatarUrl, Instant joinedAt, boolean spectator, Boolean bot) {
+
+		/** Phòng lưu trong Redis trước khi có bot không có trường {@code bot}: coi như người thật. */
+		Member {
+			bot = Boolean.TRUE.equals(bot);
+		}
 
 		Member withSpectator(boolean value) {
 			return new Member(userId, displayName, avatarUrl, joinedAt, value, bot);
