@@ -45,7 +45,7 @@ Gửi tới `/app/rooms/{code}/actions`:
 type Action =
   | { type: "NIGHT_TARGET"; targetId: string | null }   // Sói/Tiên tri/Bảo vệ/Pháp sư câm lặng chọn mục tiêu; null = bỏ. Chỉ trong bước của vai mình (PHASE_CHANGED.step), sai lượt → ACTION_NOT_ALLOWED
   | { type: "PICK_CARD"; index: number }               // Trong ROLE_PICK: lấy thẻ úp số index (0-based)
-  | { type: "CURSE"; enabled: boolean }               // Sói nguyền: nguyền mục tiêu của bầy thay vì giết
+  | { type: "CURSE"; enabled: boolean }               // Sói nguyền: nguyền mục tiêu bầy vừa chốt thay vì giết. Chỉ trong bước của Sói nguyền (step = CURSED_WOLF), sai lượt → ACTION_NOT_ALLOWED
   | { type: "WITCH_ACTION"; heal: boolean; poisonTargetId: string | null }  // Phù thủy, trong NIGHT_WITCH
   | { type: "HUNTER_SHOT"; targetId: string | null }    // Thợ săn, trong HUNTER_SHOT
   | { type: "VOTE"; targetId: string | null }           // Bỏ phiếu ban ngày; null = bỏ phiếu trắng
@@ -74,7 +74,7 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | `PLAYER_CONNECTION` | `{ playerId, connected }` | Mất/có lại kết nối WS |
 | `SETTINGS_UPDATED` | `{ settings: RoomSettings }` | Host đổi cài đặt, hoặc quản trò được chọn rời phòng (về `AUTO`) |
 | `GAME_STARTED` | `{ gameId, narrator: { mode: "AUTO" \| "PLAYER", playerId: string \| null }, players: [{id, displayName, seat}], roleCounts: {WEREWOLF: 2, SEER: 1, BODYGUARD: 1, WITCH: 1, VILLAGER: 3} }` | Bắt đầu ván. `RANDOM` đã được bốc thành `PLAYER`. `players` không gồm quản trò |
-| `PHASE_CHANGED` | `{ phase, day, endsAt, step: Role \| null }` | Mỗi lần đổi pha (xem GAME_RULES.md). Ban đêm phát lại mỗi bước (GAME_RULES §3.0): `phase` = `NIGHT` (bước Phù thủy: `NIGHT_WITCH`), `step` = vai đang được gọi (`SEER`, `BODYGUARD`, `SILENCER`, `HUNTER`, `WEREWOLF` = cả bầy Sói, `WITCH`); ngoài đêm `step` = null |
+| `PHASE_CHANGED` | `{ phase, day, endsAt, step: Role \| null }` | Mỗi lần đổi pha (xem GAME_RULES.md). Ban đêm phát lại mỗi bước (GAME_RULES §3.0): `phase` = `NIGHT` (bước Phù thủy: `NIGHT_WITCH`), `step` = vai đang được gọi theo thứ tự `WEREWOLF` (cả bầy Sói, kể cả Sói nguyền), `MINION` (chỉ đêm 1), `CURSED_WOLF`, `SEER`, `WITCH`, `HUNTER`, `BODYGUARD`, `SILENCER`; chỉ có bước của vai nằm trong `roleCounts` (bước `WEREWOLF` luôn có). Vai đã chết vẫn được gọi, hết giờ không hành động = không chọn gì; ngoài đêm `step` = null |
 | `NIGHT_RESULT` | `{ day, deaths: [{playerId}] }` | Sáng ra; `deaths` rỗng nếu không ai chết. Không có vai: vai người chết giữ kín tới `GAME_ENDED`. **Không còn `silencedId`**: người chơi khác không được biết ai bị câm (GAME_RULES §1). Người bị câm biết qua lời dẫn riêng `SILENCED` và `ROOM_SNAPSHOT.me.silenced`; quản trò là người/khán giả qua `NARRATOR_VIEW`/`SPECTATOR_VIEW.silencedId` |
 | `VOTE_PROGRESS` | `{ votedCount, aliveCount }` (`aliveCount` = số người còn sống, kể cả người bị câm, để không lộ ai bị câm) | Mỗi khi có người bỏ phiếu (luôn đi ngay trước `VOTE_TARGETS`) |
 | `VOTE_TARGETS` | `{ votes: [{voterId, targetId: string \| null}] }` | Mỗi khi có người bỏ/đổi phiếu trong `DAY_VOTE`: toàn bộ phiếu hiện tại (theo thứ tự ghế; `targetId: null` = phiếu trắng; người chưa bầu không có trong danh sách). Công khai cho cả phòng (GAME_RULES §3.2) |
@@ -92,7 +92,7 @@ Mã lỗi: `ACTION_NOT_ALLOWED`, `INVALID_TARGET`, `PHASE_MISMATCH`, `PLAYER_DEA
 | type | payload | Gửi cho |
 |---|---|---|
 | `ROLE_ASSIGNED` | `{ role, teammates?: string[] }` | Lúc nhận thẻ: chỉ có `role`. Đầu `ROLE_REVEAL`: gửi lại cho mọi người, phe Sói có `teammates`. Người bị nguyền nhận lại khi đổi vai (GAME_RULES §2.2). Kẻ phản bội: `teammates` = các Sói (chỉ nhận lúc `ROLE_REVEAL`, không cập nhật sau) |
-| `NIGHT_ACTION_REQUIRED` | `{ role, candidates: string[], endsAt, constraints? }` | Người có hành động đêm, gửi đúng lúc vai đó được gọi (`endsAt` = hết bước). Bảo vệ: `constraints.cannotProtect`. Pháp sư: `constraints.cannotSilence`. Phù thủy (bước `NIGHT_WITCH`): `constraints.bittenId` (mục tiêu của bầy Sói, kể cả khi đã được Bảo vệ; `null` nếu bầy không chọn được ai), `constraints.potions` |
+| `NIGHT_ACTION_REQUIRED` | `{ role, candidates: string[], endsAt, constraints? }` | Người có hành động đêm, gửi đúng lúc vai đó được gọi (`endsAt` = hết bước). Sói/Sói nguyền nhận ở bước `WEREWOLF`; Sói nguyền nhận thêm ở bước `CURSED_WOLF` (`constraints.curseAvailable`, `candidates` rỗng; không gửi khi đã dùng lời nguyền). Kẻ phản bội và Thợ săn không nhận. Bảo vệ: `constraints.cannotProtect`. Pháp sư: `constraints.cannotSilence`. Phù thủy (bước `NIGHT_WITCH`): `constraints.bittenId` (mục tiêu của bầy Sói, kể cả khi đã được Bảo vệ; `null` nếu bầy không chọn được ai), `constraints.potions` |
 | `WOLF_TARGETS` | `{ choices: [{wolfId, targetId}] }` | Mọi Sói còn sống, mỗi khi một Sói chọn/đổi mục tiêu (`targetId: null` = Sói đó bỏ lượt; Sói chưa chọn không có trong `choices`). Gửi lại cho Sói ngay sau `ROOM_SNAPSHOT` nếu đang `NIGHT`. Bầy cắn người được chọn nhiều nhất; hoà thì người đạt mức đó sớm hơn (GAME_RULES §3.1) |
 | `WOLF_CHAT` | `{ id, fromId, text }` | Các Sói còn sống, quản trò là người, khán giả (ban đêm) |
 | `SEER_RESULT` | `{ targetId, isWerewolf }` | Tiên tri, đầu buổi sáng: có phải phe Sói không |

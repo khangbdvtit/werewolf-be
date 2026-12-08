@@ -82,6 +82,12 @@ class GameEngineTest {
 		assertThat(g.getNightStep()).isEqualTo(step);
 	}
 
+	/** Hết đêm: bấm tiếp mọi bước còn lại tới khi kết quả đêm được công bố. */
+	private void finishNight(GameState g) {
+		while (g.getPhase() == Phase.NIGHT || g.getPhase() == Phase.NIGHT_WITCH) advance(g);
+		assertThat(g.getPhase()).isEqualTo(Phase.DAY_ANNOUNCE);
+	}
+
 	/** Tới đêm 1 với vai cố định. */
 	private GameState night(Role... roles) {
 		var g = newGame(RoleDealing.AUTO, roles.length == 0 ? ROLES : roles);
@@ -96,8 +102,7 @@ class GameEngineTest {
 		var g = night();
 		// ban đêm không ai thả emoji được (kể cả Sói), để không lộ ai đang thức
 		assertThatThrownBy(() -> engine.react(g, p(0), "🐺", false, out)).hasFieldOrPropertyWithValue("code", "CHAT_NOT_ALLOWED");
-		toStep(g, WITCH);
-		witch(g, false, null);
+		finishNight(g);
 		advance(g); // → DAY_DISCUSSION
 		engine.react(g, p(3), "👍", false, out);
 		assertThat(events("REACTION")).singleElement().extracting(Outbox.Out::payload)
@@ -118,22 +123,22 @@ class GameEngineTest {
 		var next = UUID.randomUUID();
 		engine.changeNarrator(g, next, out);
 		engine.handle(g, next, new GameAction("ADVANCE_PHASE", null, null, null, null, null, null), out);
-		assertThat(g.getNightStep()).isEqualTo(BODYGUARD); // quản trò bấm tiếp: Tiên tri xong, gọi Bảo vệ
+		assertThat(g.getNightStep()).isEqualTo(CURSED_WOLF); // quản trò bấm tiếp: bước Sói xong, gọi Sói nguyền
 	}
 
 	@Test
 	void nightCallsEachRoleInOrderEvenWhenDeadAndOnlyTheCalledRoleMayAct() {
 		var g = night();
 		g.player(p(3)).orElseThrow().setAlive(false); // Bảo vệ đã chết vẫn được gọi
-		assertThatThrownBy(() -> act(g, 0, "NIGHT_TARGET", p(7))).hasFieldOrPropertyWithValue("code", "ACTION_NOT_ALLOWED");
+		assertThatThrownBy(() -> act(g, 2, "NIGHT_TARGET", p(7))).hasFieldOrPropertyWithValue("code", "ACTION_NOT_ALLOWED");
 		assertThatThrownBy(() -> engine.handle(g, p(1), new GameAction("CURSE", null, true, null, null, null, null), out))
 				.hasFieldOrPropertyWithValue("code", "ACTION_NOT_ALLOWED");
-		for (int i = 0; i < 6; i++) advance(g);
+		for (int i = 0; i < 7; i++) advance(g);
 		assertThat(events("PHASE_CHANGED").stream().map(o -> ((GameEngine.PhaseChanged) o.payload()).step()).filter(java.util.Objects::nonNull))
-				.containsExactly(SEER, BODYGUARD, SILENCER, HUNTER, WEREWOLF, WITCH);
+				.containsExactly(WEREWOLF, CURSED_WOLF, SEER, WITCH, HUNTER, BODYGUARD, SILENCER);
 		assertThat(events("NARRATOR_MESSAGE").stream().map(o -> ((Outbox.NarratorMessage) o.payload()).key()).filter(k -> k.startsWith("NIGHT_")))
 				.containsExactly("NIGHT_FALLS", "NIGHT_WAKE", "NIGHT_SLEEP", "NIGHT_WAKE", "NIGHT_SLEEP", "NIGHT_WAKE", "NIGHT_SLEEP",
-						"NIGHT_WAKE", "NIGHT_SLEEP", "NIGHT_WAKE", "NIGHT_SLEEP", "NIGHT_WAKE", "NIGHT_SLEEP");
+						"NIGHT_WAKE", "NIGHT_SLEEP", "NIGHT_WAKE", "NIGHT_SLEEP", "NIGHT_WAKE", "NIGHT_SLEEP", "NIGHT_WAKE", "NIGHT_SLEEP");
 		assertThat(events("NIGHT_ACTION_REQUIRED")).noneMatch(o -> o.users().contains(p(3)) && o.type().equals("NIGHT_ACTION_REQUIRED")); // người chết không nhận lời gọi riêng
 		assertThat(g.getPhase()).isEqualTo(Phase.DAY_ANNOUNCE);
 	}
@@ -141,16 +146,18 @@ class GameEngineTest {
 	@Test
 	void bodyguardSavesBittenPlayerAndSeerSeesWolf() {
 		var g = night();
-		act(g, 2, "NIGHT_TARGET", p(1)); // Tiên tri soi Sói nguyền
-		act(g, 3, "NIGHT_TARGET", p(7)); // Bảo vệ
-		act(g, 6, "NIGHT_TARGET", null); // Pháp sư bỏ lượt
-		advance(g); // bước Thợ săn không có hành động
 		act(g, 0, "NIGHT_TARGET", p(7));
 		act(g, 1, "NIGHT_TARGET", p(7));
-		// đủ người hành động → sang bước Phù thủy
-		assertThat(g.getPhase()).isEqualTo(Phase.NIGHT_WITCH);
+		// đủ Sói chọn → bầy chốt, sang bước Sói nguyền
 		assertThat(g.getBitten()).isEqualTo(p(7));
+		assertThat(g.getNightStep()).isEqualTo(CURSED_WOLF);
+		engine.handle(g, p(1), new GameAction("CURSE", null, false, null, null, null, null), out);
+		act(g, 2, "NIGHT_TARGET", p(1)); // Tiên tri soi Sói nguyền
+		assertThat(g.getPhase()).isEqualTo(Phase.NIGHT_WITCH);
 		witch(g, false, null);
+		advance(g); // bước Thợ săn không có hành động
+		act(g, 3, "NIGHT_TARGET", p(7)); // Bảo vệ
+		act(g, 6, "NIGHT_TARGET", null); // Pháp sư bỏ lượt
 
 		assertThat(g.getPhase()).isEqualTo(Phase.DAY_ANNOUNCE);
 		assertThat(g.player(p(7)).orElseThrow().isAlive()).isTrue();
@@ -163,10 +170,10 @@ class GameEngineTest {
 	@Test
 	void witchHealAndPoisonInSameNight() {
 		var g = night();
-		toStep(g, WEREWOLF);
 		act(g, 0, "NIGHT_TARGET", p(7));
-		advance(g); // hết giờ bước Sói
+		toStep(g, WITCH); // hết giờ các bước Sói, Sói nguyền, Tiên tri
 		witch(g, true, p(0)); // cứu người bị cắn, độc Sói
+		finishNight(g);
 		assertThat(g.player(p(7)).orElseThrow().isAlive()).isTrue();
 		assertThat(g.player(p(0)).orElseThrow().isAlive()).isFalse();
 		assertThat(g.isHealUsed()).isTrue();
@@ -177,12 +184,13 @@ class GameEngineTest {
 	@Test
 	void witchMayHealHerselfAndLosesPotionEvenIfGuarded() {
 		var g = night();
-		toStep(g, BODYGUARD);
-		act(g, 3, "NIGHT_TARGET", p(4)); // Bảo vệ cũng che Phù thủy
-		toStep(g, WEREWOLF);
 		act(g, 0, "NIGHT_TARGET", p(4));
-		advance(g);
+		toStep(g, WITCH);
+		assertThat(g.getBitten()).isEqualTo(p(4)); // Phù thủy được gọi sau khi bầy chốt
 		witch(g, true, null);
+		toStep(g, BODYGUARD);
+		act(g, 3, "NIGHT_TARGET", p(4)); // Bảo vệ (gọi sau Phù thủy) cũng che Phù thủy
+		finishNight(g);
 		assertThat(g.player(p(4)).orElseThrow().isAlive()).isTrue();
 		assertThat(g.isHealUsed()).isTrue();
 	}
@@ -190,12 +198,12 @@ class GameEngineTest {
 	@Test
 	void curseConvertsVictimAndSeerSeesNewWolf() {
 		var g = night();
-		act(g, 2, "NIGHT_TARGET", p(5)); // Tiên tri soi đúng người đó
-		toStep(g, WEREWOLF);
-		engine.handle(g, p(1), new GameAction("CURSE", null, true, null, null, null, null), out);
 		act(g, 0, "NIGHT_TARGET", p(5)); // cắn Thợ săn
 		act(g, 1, "NIGHT_TARGET", p(5));
+		engine.handle(g, p(1), new GameAction("CURSE", null, true, null, null, null, null), out);
+		act(g, 2, "NIGHT_TARGET", p(5)); // Tiên tri soi đúng người đó
 		witch(g, false, null);
+		finishNight(g);
 
 		var hunter = g.player(p(5)).orElseThrow();
 		assertThat(hunter.isAlive()).isTrue();
@@ -209,15 +217,40 @@ class GameEngineTest {
 	@Test
 	void curseIsNotUsedWhenVictimIsSaved() {
 		var g = night();
+		act(g, 0, "NIGHT_TARGET", p(7));
+		act(g, 1, "NIGHT_TARGET", p(7));
+		engine.handle(g, p(1), new GameAction("CURSE", null, true, null, null, null, null), out);
 		toStep(g, BODYGUARD);
 		act(g, 3, "NIGHT_TARGET", p(7));
-		toStep(g, WEREWOLF);
-		engine.handle(g, p(1), new GameAction("CURSE", null, true, null, null, null, null), out);
-		act(g, 0, "NIGHT_TARGET", p(7));
-		advance(g);
-		witch(g, false, null);
+		finishNight(g);
 		assertThat(g.isCurseUsed()).isFalse();
 		assertThat(g.player(p(7)).orElseThrow().getRole()).isEqualTo(VILLAGER);
+	}
+
+	@Test
+	void cursedWolfIsCalledEvenWhenCurseIsUsedOrHeIsDeadAndMissedTurnsChooseNothing() {
+		var g = night();
+		g.setCurseUsed(true);
+		g.player(p(1)).orElseThrow().setAlive(false);
+		toStep(g, CURSED_WOLF); // không ai cắn: hết giờ bước Sói = không chọn gì
+		assertThat(g.getBitten()).isNull();
+		assertThatThrownBy(() -> engine.handle(g, p(1), new GameAction("CURSE", null, true, null, null, null, null), out))
+				.hasFieldOrPropertyWithValue("code", "PLAYER_DEAD");
+		assertThat(events("NIGHT_ACTION_REQUIRED")).filteredOn(o -> o.users().contains(p(1))).hasSize(1); // chỉ lời gọi ở bước Sói, trước khi chết
+		finishNight(g);
+		assertThat(((GameEngine.NightResult) events("NIGHT_RESULT").getFirst().payload()).deaths()).isEmpty();
+	}
+
+	@Test
+	void nightOrderFollowsTheListAndMinionIsCalledOnlyOnNightOne() {
+		var g = night(WEREWOLF, CURSED_WOLF, MINION, SEER, WITCH, HUNTER, BODYGUARD, SILENCER, VILLAGER);
+		finishNight(g);
+		var steps = events("PHASE_CHANGED").stream().map(o -> ((GameEngine.PhaseChanged) o.payload()).step()).filter(java.util.Objects::nonNull).toList();
+		assertThat(steps).containsExactly(WEREWOLF, MINION, CURSED_WOLF, SEER, WITCH, HUNTER, BODYGUARD, SILENCER);
+		toNextNight(g);
+		finishNight(g);
+		steps = events("PHASE_CHANGED").stream().map(o -> ((GameEngine.PhaseChanged) o.payload()).step()).filter(java.util.Objects::nonNull).toList();
+		assertThat(steps).hasSize(15).containsOnlyOnce(MINION);
 	}
 
 	@Test
@@ -287,14 +320,13 @@ class GameEngineTest {
 	@Test
 	void nightTargetRules() {
 		var g = night();
-		toStep(g, SILENCER);
-		assertThatThrownBy(() -> act(g, 6, "NIGHT_TARGET", p(6))).hasFieldOrPropertyWithValue("code", "INVALID_TARGET");
-		toStep(g, WEREWOLF);
 		assertThatThrownBy(() -> act(g, 0, "NIGHT_TARGET", p(1))).hasFieldOrPropertyWithValue("code", "INVALID_TARGET");
 		assertThatThrownBy(() -> act(g, 7, "NIGHT_TARGET", p(0))).hasFieldOrPropertyWithValue("code", "ACTION_NOT_ALLOWED");
 		assertThatThrownBy(() -> act(g, 0, "VOTE", p(1))).hasFieldOrPropertyWithValue("code", "PHASE_MISMATCH");
 		assertThatThrownBy(() -> engine.handle(g, p(0), new GameAction("ADVANCE_PHASE", null, null, null, null, null, null), out))
 				.hasFieldOrPropertyWithValue("code", "NOT_NARRATOR");
+		toStep(g, SILENCER);
+		assertThatThrownBy(() -> act(g, 6, "NIGHT_TARGET", p(6))).hasFieldOrPropertyWithValue("code", "INVALID_TARGET");
 	}
 
 	@Test
@@ -324,10 +356,10 @@ class GameEngineTest {
 	@Test
 	void silencedPlayerCannotVoteOrChatAndHunterVotedOutShoots() {
 		var g = night();
-		toStep(g, SILENCER);
-		act(g, 6, "NIGHT_TARGET", p(2)); // câm Tiên tri
 		toStep(g, WITCH);
 		witch(g, false, null);
+		toStep(g, SILENCER);
+		act(g, 6, "NIGHT_TARGET", p(2)); // câm Tiên tri
 		assertThat(g.getSilencedToday()).isEqualTo(p(2));
 		// người chơi khác không biết ai bị câm: chỉ người đó và quản trò/khán giả nhận lời dẫn
 		var silencedMsgs = events("NARRATOR_MESSAGE").stream().filter(o -> ((Outbox.NarratorMessage) o.payload()).key().equals("SILENCED")).toList();
@@ -365,6 +397,7 @@ class GameEngineTest {
 		var g = night();
 		toStep(g, WITCH);
 		witch(g, false, null); // không ai chết
+		finishNight(g);
 		advance(g); // → DAY_DISCUSSION
 		advance(g); // → DAY_VOTE
 		act(g, 3, "VOTE", p(5));
@@ -471,8 +504,8 @@ class GameEngineTest {
 		assertThat(((GameEngine.RoleAssigned) wolfAssigned.payload()).teammates()).containsExactly(p(1));
 		assertThatThrownBy(() -> act(g, 2, "NIGHT_TARGET", p(4))).hasFieldOrPropertyWithValue("code", "ACTION_NOT_ALLOWED");
 
+		toStep(g, SEER);
 		act(g, 3, "NIGHT_TARGET", p(2)); // Tiên tri soi Kẻ phản bội
-		advance(g);
 		assertThat(((GameState.SeerCheck) events("SEER_RESULT").getFirst().payload()).isWerewolf()).isFalse();
 
 		// 2 Sói vs 1 Dân + Kẻ phản bội → Sói thắng; 2 Sói vs 2 Dân + Kẻ phản bội → chưa

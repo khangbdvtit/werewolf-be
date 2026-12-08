@@ -65,6 +65,8 @@ class GameState {
 	private Map<UUID, List<Long>> wolfReached = new HashMap<>();
 	private long wolfTick;
 	private boolean curseIntent;
+	/** Sói nguyền đã trả lời ở bước nguyền của đêm nay (§3.0). */
+	private boolean curseDecided;
 	private boolean curseUsed;
 	private UUID bitten;
 	private boolean witchActed;

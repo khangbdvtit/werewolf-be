@@ -15,12 +15,12 @@ Các luật còn lại nằm ở §1–§5; mục này chỉ giữ những gì k
 | Vai | Phe | Khả năng |
 |---|---|---|
 | Sói (`WEREWOLF`) | Sói | Ban đêm cùng chọn 1 người để giết. Biết đồng bọn, nói với nhau ban đêm. |
-| Sói nguyền (`CURSED_WOLF`) | Sói | Thức và chọn mục tiêu cùng bầy Sói. **Một lần mỗi ván**, thay vì giết, có thể *nguyền* mục tiêu của bầy: người đó không chết mà âm thầm thành Sói (`WEREWOLF`) từ đêm sau, biết đồng bọn, đổi sang phe Sói. Nếu mục tiêu được Bảo vệ hoặc Phù thủy cứu thì lời nguyền không có tác dụng và **không bị tính là đã dùng**. Tiên tri soi Sói nguyền hoặc người đã bị nguyền → "là Sói". |
+| Sói nguyền (`CURSED_WOLF`) | Sói | Thức và chọn mục tiêu cùng bầy Sói (bước Sói), rồi có **bước riêng ngay sau** (§3.0) để quyết định nguyền hay không. **Một lần mỗi ván**, thay vì giết, có thể *nguyền* mục tiêu mà bầy vừa chốt: người đó không chết mà âm thầm thành Sói (`WEREWOLF`) từ đêm sau, biết đồng bọn, đổi sang phe Sói. Nếu mục tiêu được Bảo vệ hoặc Phù thủy cứu thì lời nguyền không có tác dụng và **không bị tính là đã dùng**. Tiên tri soi Sói nguyền hoặc người đã bị nguyền → "là Sói". |
 | Tiên tri (`SEER`) | Dân | Mỗi đêm soi 1 người: biết người đó **có phải phe Sói hay không** (không biết vai cụ thể). Sói nguyền và người bị nguyền (kể cả trong chính đêm đó) đều ra **là Sói**. |
 | Pháp sư câm lặng (`SILENCER`) | Dân | Mỗi đêm chọn 1 người (không phải mình) để **câm**: suốt ban ngày hôm sau (từ `DAY_ANNOUNCE` tới hết `VOTE_RESULT`) người đó **không làm được gì** (Kam chốt 03/12): bị server tắt mic, không chat (mọi kênh), không bỏ phiếu, không dùng khả năng nào trong ngày đó (vd. Thợ săn bị treo trong ngày đó thì không được bắn; host bị câm không bấm được `SKIP_DISCUSSION`). Vẫn nghe, xem và được rời phòng. **Những người chơi khác không biết ai bị câm** (Kam 08/12): chỉ người đó, quản trò là người và khán giả được báo; người sống khác chỉ thấy người đó im lặng. Không câm cùng một người 2 đêm liên tiếp (chỉ so với mục tiêu của **đêm ngay trước**; đêm trước bỏ lượt thì không có giới hạn nào). Không ảnh hưởng kênh Sói ban đêm. Pháp sư chết trong đêm thì lời câm đêm đó vẫn có hiệu lực. |
 | Bảo vệ (`BODYGUARD`) | Dân | Mỗi đêm bảo vệ 1 người (có thể là mình) khỏi bị Sói giết. Không bảo vệ cùng một người 2 đêm liên tiếp (chỉ so với đêm ngay trước, giống Pháp sư). Không chặn được bình độc của Phù thủy. |
 | Phù thủy (`WITCH`) | Dân | Có **1 bình cứu** và **1 bình độc** cho cả ván. Mỗi đêm, sau khi bầy Sói chốt, được biết ai bị cắn và có thể: dùng bình cứu cho người đó, và/hoặc dùng bình độc giết 1 người bất kỳ. Dùng được cả hai trong cùng một đêm. **Được tự cứu mình.** Phù thủy luôn thấy mục tiêu của bầy Sói, kể cả khi người đó đã được Bảo vệ (không biết việc bảo vệ); dùng bình cứu là **mất bình**, dù người đó vốn đã an toàn. |
-| Kẻ phản bội (`MINION`) | Sói | Không có hành động đêm. Khi vào `ROLE_REVEAL` ("đêm đầu") được biết danh sách Sói; sau đó không thức dậy nữa, không vào kênh Sói, không biết người bị nguyền về sau. Sói **không** biết ai là Kẻ phản bội. Tiên tri soi ra **không phải Sói**. Khi đếm thắng thua được tính như **Dân** (§3.3), nhưng thắng/thua cùng phe Sói. Sói cắn được Kẻ phản bội. |
+| Kẻ phản bội (`MINION`) | Sói | Không có hành động đêm. Khi vào `ROLE_REVEAL` ("đêm đầu") được biết danh sách Sói; ngoài ra được quản trò gọi **đúng một lần, ở đêm 1** (§3.0) để giữ nhịp; không có hành động, không vào kênh Sói, không biết người bị nguyền về sau. Sói **không** biết ai là Kẻ phản bội. Tiên tri soi ra **không phải Sói**. Khi đếm thắng thua được tính như **Dân** (§3.3), nhưng thắng/thua cùng phe Sói. Sói cắn được Kẻ phản bội. |
 | Thợ săn (`HUNTER`) | Dân | Khi chết (bị cắn, bị treo, hoặc trúng độc), được **bắn 1 người** còn sống, người đó chết ngay. Không chọn trong thời gian cho phép = không bắn. Bị nguyền thành Sói thì mất khả năng này. |
 | Dân (`VILLAGER`) | Dân | Không có. |
 
@@ -106,13 +106,18 @@ LOBBY ─start (host, ≥8 người chơi)─▶ [ROLE_PICK 30s nếu PICK] ─�
 
 ### 3.0 Quản trò gọi từng vai ban đêm (Kam 08/12)
 
-Mỗi đêm chạy tuần tự các bước: **Tiên tri → Bảo vệ → Pháp sư câm lặng → Thợ săn → Sói (kể cả Sói nguyền) → Phù thủy**. Chỉ vai có trong `roleCounts` mới có bước (không có thì bỏ qua). Mỗi bước là một lần `PHASE_CHANGED` (pha `NIGHT`, riêng bước Phù thủy là `NIGHT_WITCH`) có trường `step` = vai đang được gọi (`SEER`, `BODYGUARD`, `SILENCER`, `HUNTER`, `WEREWOLF` cho cả bầy Sói, `WITCH`).
+Mỗi đêm chạy tuần tự các bước theo thứ tự cố định: **Sói → Kẻ phản bội (chỉ đêm 1) → Sói nguyền → Tiên tri → Phù thủy → Thợ săn → Bảo vệ → Pháp sư câm lặng**. Chỉ vai có trong `roleCounts` khi tạo phòng mới có bước (không có thì bỏ qua; riêng bước Sói luôn có). Mỗi bước là một lần `PHASE_CHANGED` (pha `NIGHT`, riêng bước Phù thủy là `NIGHT_WITCH`) có trường `step` = vai đang được gọi (`WEREWOLF` cho cả bầy Sói kể cả Sói nguyền khi chọn mục tiêu, `MINION`, `CURSED_WOLF`, `SEER`, `WITCH`, `HUNTER`, `BODYGUARD`, `SILENCER`).
 
-- Mỗi bước, quản trò (ở mọi chế độ) đọc lời dẫn công khai `NIGHT_WAKE` ("X thức dậy") rồi, khi bước xong, `NIGHT_SLEEP` ("X nhắm mắt"). Người đang được gọi nhận thêm một lời nhắc riêng (`<ROLE>_PROMPT`) và `NIGHT_ACTION_REQUIRED`. Toàn bộ lời dẫn hiện đầy đủ trong khung chat quản trò.
-- **Vai đã chết (hoặc đang có người nhưng đã chết hết) vẫn được gọi** và bước chạy hết giờ, để người khác không đoán được ai còn sống. Bước của vai còn sống kết thúc sớm khi mọi người của vai đó đã chọn; Thợ săn không có hành động ban đêm nên bước của vai này chỉ để giữ nhịp.
-- Thời lượng: Sói `nightSeconds`, Phù thủy 20 giây, Thợ săn 5 giây, các vai còn lại 15 giây.
-- Chỉ người của vai đang được gọi mới gửi được `NIGHT_TARGET`/`CURSE`/`WITCH_ACTION`; gửi sai lượt → `ACTION_NOT_ALLOWED`. `WOLF_CHAT` dùng được cả đêm.
-- Số liệu "đêm" giữ nguyên: `day` tăng ở bước đầu tiên của mỗi đêm; kết quả (`SEER_RESULT`, `NIGHT_RESULT`) chỉ gửi sau bước cuối.
+- Mỗi bước, quản trò (ở mọi chế độ) đọc lời dẫn công khai `NIGHT_WAKE` ("X thức dậy") rồi, khi bước xong, `NIGHT_SLEEP` ("X nhắm mắt"). Người đang được gọi nhận thêm một lời nhắc riêng (`<ROLE>_PROMPT`) và `NIGHT_ACTION_REQUIRED` (nếu vai đó có hành động). Toàn bộ lời dẫn hiện đầy đủ trong khung chat quản trò.
+- **Bước Sói**: mọi Sói còn sống (`WEREWOLF` và `CURSED_WOLF`) chọn mục tiêu cắn như §3.1 bước 1. Hết bước, mục tiêu của bầy được chốt (`bitten`).
+- **Bước Kẻ phản bội**: chỉ ở đêm 1, chỉ khi `roleCounts` có `MINION`. Không có hành động (5 giây giữ nhịp). Từ đêm 2 trở đi không gọi nữa.
+- **Bước Sói nguyền**: **luôn được gọi** khi `roleCounts` có `CURSED_WOLF`, dù đã nguyền rồi, đã chết hay chưa. Người còn sống và chưa dùng lời nguyền gửi `CURSE` (`enabled` true/false) cho mục tiêu bầy vừa chốt; bước kết thúc sớm khi Sói nguyền đã gửi `CURSE`. Đã dùng lời nguyền thì không có hành động, bước chạy hết giờ.
+- **Vai đã chết (hoặc đang có người nhưng đã chết hết) vẫn được gọi** và bước chạy hết giờ, để người khác không đoán được ai còn sống. Bước của vai còn sống kết thúc sớm khi mọi người của vai đó đã chọn. Thợ săn và Kẻ phản bội không có hành động ban đêm nên bước của họ chỉ để giữ nhịp.
+- **Hết giờ mà không hành động = không chọn gì** (bỏ lượt): không cắn, không soi, không cứu/độc, không nguyền, không bảo vệ, không câm.
+- Thời lượng: Sói `nightSeconds`, Phù thủy 20 giây, Thợ săn và Kẻ phản bội 5 giây, các vai còn lại (Sói nguyền, Tiên tri, Bảo vệ, Pháp sư) 15 giây.
+- Chỉ người của vai đang được gọi mới gửi được `NIGHT_TARGET` (bước Sói/Tiên tri/Bảo vệ/Pháp sư), `CURSE` (bước Sói nguyền), `WITCH_ACTION` (bước Phù thủy); gửi sai lượt → `ACTION_NOT_ALLOWED`. `WOLF_CHAT` dùng được cả đêm.
+- Phù thủy được gọi sau bước Sói nguyền nên thấy mục tiêu của bầy ngay (`constraints.bittenId`); Bảo vệ được gọi **sau** Phù thủy nên không ảnh hưởng gì tới thông tin Phù thủy nhận.
+- Số liệu "đêm" giữ nguyên: `day` tăng ở bước đầu tiên của mỗi đêm; kết quả (`SEER_RESULT`, `NIGHT_RESULT`) chỉ gửi sau bước cuối (vì lời nguyền có thể bị Bảo vệ/Phù thủy huỷ sau khi Tiên tri đã soi, §3.1).
 
 ### 3.1 Giải quyết đêm (theo thứ tự)
 
@@ -122,7 +127,7 @@ Các vai hành động tuần tự theo §3.0, không còn chọn cùng lúc. K�
    - **Hoà** (Kam chốt 04/12, khác treo cổ): người **đạt mức phiếu cao nhất đó sớm hơn** bị cắn. Server ghi thời điểm mỗi người lên từng mức phiếu; bị mất phiếu rồi đạt lại mức đó thì tính thời điểm mới, còn tụt xuống từ mức cao hơn thì giữ thời điểm đã đạt mức thấp hơn (vì vẫn ở mức đó liên tục).
    - Ví dụ 1: A đạt 2 phiếu, sau đó B đạt 2 phiếu → A bị cắn.
    - Ví dụ 2: A 2 phiếu, B 2 phiếu, rồi hai Sói chọn A chuyển sang C (C đạt 2 phiếu sau B) → B bị cắn.
-   - Ví dụ 3: A 3 phiếu, B 1 phiếu, rồi một Sói chuyển từ A sang B → A và B cùng 2, A giữ 2 phiếu từ trước nên A bị cắn. Sói nguyền quyết định giết hay nguyền.
+   - Ví dụ 3: A 3 phiếu, B 1 phiếu, rồi một Sói chuyển từ A sang B → A và B cùng 2, A giữ 2 phiếu từ trước nên A bị cắn. Sói nguyền quyết định giết hay nguyền ở bước riêng (§3.0).
 2. **Bảo vệ**: bảo vệ đúng mục tiêu → mục tiêu an toàn.
 3. **Phù thủy**: bình cứu cứu mục tiêu bị cắn; bình độc giết người được chọn (Bảo vệ không chặn được).
 4. **Nguyền**: mục tiêu bị nguyền và không được cứu → đổi vai thành Sói, không chết.

@@ -32,8 +32,9 @@ final class GameEngine {
 	static final int HUNTER_SECONDS = 15;
 	static final int NIGHT_STEP_SECONDS = 15;
 	static final int HUNTER_CALL_SECONDS = 5;
-	/** Thứ tự quản trò gọi vai ban đêm (§3.0); WEREWOLF là cả bầy Sói. */
-	static final List<Role> NIGHT_STEPS = List.of(Role.SEER, Role.BODYGUARD, Role.SILENCER, Role.HUNTER, Role.WEREWOLF, Role.WITCH);
+	/** Thứ tự quản trò gọi vai ban đêm (§3.0); WEREWOLF là cả bầy Sói (kể cả Sói nguyền), CURSED_WOLF là bước nguyền riêng. */
+	static final List<Role> NIGHT_STEPS = List.of(Role.WEREWOLF, Role.MINION, Role.CURSED_WOLF, Role.SEER, Role.WITCH, Role.HUNTER,
+			Role.BODYGUARD, Role.SILENCER);
 	static final int VOTE_RESULT_SECONDS = 8;
 	static final int ENDED_SECONDS = 15;
 	static final int TEXT_MAX = 200;
@@ -166,10 +167,12 @@ final class GameEngine {
 		requirePhase(g, Phase.NIGHT);
 		var p = alivePlayer(g, actor);
 		if (p.getRole() != Role.CURSED_WOLF) throw bad("ACTION_NOT_ALLOWED", "Only the Cursed Wolf can curse");
-		requireStep(g, p.getRole());
+		if (g.getNightStep() != Role.CURSED_WOLF) throw bad("ACTION_NOT_ALLOWED", "Not your turn tonight");
 		if (g.isCurseUsed()) throw bad("ACTION_NOT_ALLOWED", "Curse already used");
 		g.setCurseIntent(enabled);
+		g.setCurseDecided(true);
 		out.user(actor, "ACTION_ACK", new ActionAck("CURSE", null));
+		if (stepComplete(g)) advance(g, out);
 	}
 
 	private void witch(GameState g, UUID actor, boolean heal, UUID poison, Outbox out) {
@@ -365,6 +368,7 @@ final class GameEngine {
 		g.getNightActed().clear();
 		g.getWolfReached().clear();
 		g.setCurseIntent(false);
+		g.setCurseDecided(false);
 		g.setBitten(null);
 		g.setWitchActed(false);
 		g.setWitchHeal(false);
@@ -383,7 +387,9 @@ final class GameEngine {
 		if (prev != null) out.narrate("NIGHT_SLEEP", callName(prev) + " nhắm mắt.", Map.of("role", prev));
 		for (int i = prev == null ? 0 : NIGHT_STEPS.indexOf(prev) + 1; i < NIGHT_STEPS.size(); i++) {
 			var step = NIGHT_STEPS.get(i);
-			if (step == Role.WEREWOLF || g.getSettings().roleCounts().getOrDefault(step, 0) > 0) { // theo bộ bài gốc, không lộ vai bị nguyền
+			boolean called = step == Role.WEREWOLF || g.getSettings().roleCounts().getOrDefault(step, 0) > 0; // theo bộ bài gốc, không lộ vai bị nguyền
+			if (step == Role.MINION && g.getDay() > 1) called = false; // Kẻ phản bội chỉ được gọi ở đêm 1
+			if (called) {
 				enterNightStep(g, step, out);
 				return;
 			}
@@ -398,29 +404,35 @@ final class GameEngine {
 		int seconds = switch (step) {
 			case WEREWOLF -> g.getSettings().nightSeconds();
 			case WITCH -> WITCH_SECONDS;
-			case HUNTER -> HUNTER_CALL_SECONDS;
+			case HUNTER, MINION -> HUNTER_CALL_SECONDS;
 			default -> NIGHT_STEP_SECONDS;
 		};
 		enter(g, step == Role.WITCH ? Phase.NIGHT_WITCH : Phase.NIGHT, seconds, step, out);
 		out.narrate("NIGHT_WAKE", callName(step) + " thức dậy.", Map.of("role", step));
 		for (var p : g.alive()) {
-			if (stepOf(p.getRole()) != step) continue;
+			if (!actsIn(p.getRole(), step)) continue;
 			out.narrateTo(List.of(p.getId()), true, step.name() + "_PROMPT", prompt(step), Map.of());
-			if (step == Role.HUNTER) continue; // Thợ săn không có hành động ban đêm
+			if (step == Role.HUNTER || step == Role.MINION) continue; // không có hành động ban đêm
+			if (step == Role.CURSED_WOLF && g.isCurseUsed()) continue;
 			var c = switch (p.getRole()) {
-				case CURSED_WOLF -> constraints("curseAvailable", !g.isCurseUsed());
+				case CURSED_WOLF -> step == Role.CURSED_WOLF ? constraints("curseAvailable", true) : constraints();
 				case BODYGUARD -> constraints("cannotProtect", g.getBodyguardLast());
 				case SILENCER -> constraints("cannotSilence", g.getSilencerLast());
 				case WITCH -> constraints("bittenId", g.getBitten(), "potions", new Potions(!g.isHealUsed(), !g.isPoisonUsed()));
 				default -> constraints();
 			};
-			out.user(p.getId(), "NIGHT_ACTION_REQUIRED", new ActionRequired(p.getRole(), candidates(g, p.getId()), g.getEndsAt(), c));
+			out.user(p.getId(), "NIGHT_ACTION_REQUIRED", new ActionRequired(p.getRole(), step == Role.CURSED_WOLF ? List.of() : candidates(g, p.getId()), g.getEndsAt(), c));
 		}
 	}
 
-	/** Bước đêm của một vai (Sói nguyền gộp vào bầy Sói). */
+	/** Bước chọn mục tiêu của một vai (Sói nguyền cắn cùng bầy Sói; bước nguyền của họ là CURSED_WOLF riêng). */
 	private static Role stepOf(Role role) {
 		return role == Role.CURSED_WOLF ? Role.WEREWOLF : role;
+	}
+
+	/** Vai này được gọi ở bước {@code step}. */
+	private static boolean actsIn(Role role, Role step) {
+		return stepOf(role) == step || role == step;
 	}
 
 	private static void requireStep(GameState g, Role role) {
@@ -429,6 +441,7 @@ final class GameEngine {
 
 	/** Bước kết thúc sớm khi có người của vai đó còn sống và tất cả đã chọn; không ai còn sống thì chờ hết giờ. */
 	private boolean stepComplete(GameState g) {
+		if (g.getNightStep() == Role.CURSED_WOLF) return g.isCurseDecided() && g.aliveWith(Role.CURSED_WOLF).isPresent();
 		var actors = g.alive().stream().filter(p -> stepOf(p.getRole()) == g.getNightStep()).toList();
 		return !actors.isEmpty() && actors.stream().allMatch(p -> g.getNightActed().contains(p.getId()));
 	}
@@ -440,6 +453,8 @@ final class GameEngine {
 			case SILENCER -> "Pháp sư câm lặng";
 			case HUNTER -> "Thợ săn";
 			case WITCH -> "Phù thủy";
+			case MINION -> "Kẻ phản bội";
+			case CURSED_WOLF -> "Sói nguyền";
 			default -> "Sói";
 		};
 	}
@@ -450,6 +465,8 @@ final class GameEngine {
 			case BODYGUARD -> "Bảo vệ, hãy chọn một người để che chở đêm nay.";
 			case SILENCER -> "Pháp sư câm lặng, hãy chọn một người để câm lặng suốt ngày mai.";
 			case HUNTER -> "Thợ săn, đêm nay bạn không cần làm gì. Hãy giữ im lặng.";
+			case MINION -> "Kẻ phản bội, hãy nhìn xem ai là Sói. Bạn không cần làm gì.";
+			case CURSED_WOLF -> "Sói nguyền, bạn có muốn nguyền người bầy vừa chọn không?";
 			case WITCH -> "Phù thủy, hãy quyết định dùng bình cứu hay bình độc.";
 			default -> "Sói, hãy cùng chọn một người để cắn.";
 		};

@@ -18,7 +18,7 @@ Engine phải nhận `RandomGenerator` qua constructor (production dùng `Secure
 | GR_SETUP_06 | Gửi lệnh bắt đầu 2 lần (double-click) | Chỉ 1 ván được tạo |
 | GR_SETUP_07 | Host đổi `revealRoleOnDeath` ở `LOBBY` / khi ván đang chạy | Hợp lệ / bị từ chối |
 | GR_SETUP_08 | `ROLE_REVEAL` hết 10 s | Sang `NIGHT`, `day = 1` |
-| GR_SETUP_09 | Vai đặc biệt có số lượng 0 | Không ai nhận vai đó; không có pha/sự kiện của vai đó (vd không `NIGHT_WITCH`, `silencedId` luôn `null`) |
+| GR_SETUP_09 | Vai đặc biệt có số lượng 0 | Không ai nhận vai đó; không có pha/sự kiện của vai đó (vd không `NIGHT_WITCH`, không có bước `step` của vai đó trong `PHASE_CHANGED`, không có `SILENCED`) |
 
 ### Quản trò (GR_NARR)
 
@@ -76,8 +76,8 @@ Engine phải nhận `RandomGenerator` qua constructor (production dùng `Secure
 ### Sói nguyền
 | ID | Tình huống | Kỳ vọng |
 |---|---|---|
-| GR_ROLE_CW_01 | Sói nguyền chọn mục tiêu cùng bầy | Phiếu Sói nguyền được tính như Sói thường |
-| GR_ROLE_CW_02 | Bầy chốt A, Sói nguyền chọn *nguyền*, không ai cứu A | A không chết; `NIGHT_RESULT` báo không ai chết; `curseUsed = true` |
+| GR_ROLE_CW_01 | Sói nguyền chọn mục tiêu cùng bầy (bước `WEREWOLF`) | Phiếu Sói nguyền được tính như Sói thường |
+| GR_ROLE_CW_02 | Bầy chốt A, tới bước `CURSED_WOLF` Sói nguyền gửi `CURSE` *nguyền*, không ai cứu A | A không chết; `NIGHT_RESULT` báo không ai chết; `curseUsed = true` |
 | GR_ROLE_CW_03 | Người bị nguyền (A) | Nhận lại `ROLE_ASSIGNED` với vai `WEREWOLF` và đồng bọn; các Sói khác biết A; người khác không nhận gì |
 | GR_ROLE_CW_04 | Đêm ngay sau khi bị nguyền | A thức cùng bầy Sói, chọn mục tiêu, vào kênh voice Sói (`room-{code}-wolves`) |
 | GR_ROLE_CW_05 | A trước đó là Tiên tri / Bảo vệ / Phù thủy / Pháp sư câm lặng | Mất khả năng cũ từ đêm sau (không còn hành động vai cũ) |
@@ -88,6 +88,9 @@ Engine phải nhận `RandomGenerator` qua constructor (production dùng `Secure
 | GR_ROLE_CW_10 | Hoà phiếu bầy Sói, Sói nguyền chọn nguyền | Không ai bị nguyền, `curseUsed` vẫn `false` |
 | GR_ROLE_CW_11 | Sói nguyền đã chết | Không còn quyền nguyền; bầy vẫn giết bình thường |
 | GR_ROLE_CW_12 | Người thường (không phải Sói nguyền) gửi lệnh nguyền | Bị từ chối |
+| GR_ROLE_CW_15 | Sói nguyền gửi `CURSE` ngoài bước `CURSED_WOLF` (vd trong bước `WEREWOLF`) | `ACTION_NOT_ALLOWED` |
+| GR_ROLE_CW_16 | Sói nguyền đã chết hoặc đã nguyền xong | Bước `CURSED_WOLF` vẫn được gọi (`NIGHT_WAKE`/`NIGHT_SLEEP`) và chạy hết giờ; không có `NIGHT_ACTION_REQUIRED` mới |
+| GR_ROLE_CW_17 | Sói nguyền gửi `CURSE` trong bước của mình | Bước kết thúc sớm; hết giờ không gửi = không nguyền |
 | GR_ROLE_CW_13 | Nguyền khiến phe Sói ≥ người còn lại | Sói thắng ở cuối `DAY_ANNOUNCE` |
 | GR_ROLE_CW_14 | `revealRoleOnDeath = true`, người bị nguyền chết sau đó | Lộ vai hiện tại (`WEREWOLF`) ❔ hết ván có hiện vai gốc không |
 
@@ -120,7 +123,7 @@ Engine phải nhận `RandomGenerator` qua constructor (production dùng `Secure
 ### Phù thủy
 | ID | Tình huống | Kỳ vọng |
 |---|---|---|
-| GR_ROLE_WITCH_01 | Sau khi bầy Sói chốt, pha `NIGHT_WITCH` (20 s) | Chỉ Phù thủy thấy ai bị cắn; không ai bị cắn thì hiển thị "không ai" |
+| GR_ROLE_WITCH_01 | Bước `WITCH` (pha `NIGHT_WITCH`, 20 s), sau Sói, Kẻ phản bội, Sói nguyền, Tiên tri | Chỉ Phù thủy thấy ai bị cắn; không ai bị cắn thì hiển thị "không ai" |
 | GR_ROLE_WITCH_02 | Cứu người bị cắn | Người đó sống; hết bình cứu |
 | GR_ROLE_WITCH_03 | Dùng bình cứu lần 2 trong ván | Bị từ chối |
 | GR_ROLE_WITCH_04 | Cứu khi không ai bị cắn / cứu người không bị cắn | Bị từ chối, không mất bình |
@@ -130,14 +133,14 @@ Engine phải nhận `RandomGenerator` qua constructor (production dùng `Secure
 | GR_ROLE_WITCH_08 | Phù thủy bị cắn, tự cứu (còn bình cứu) | Hợp lệ: Phù thủy sống, hết bình cứu |
 | GR_ROLE_WITCH_08b | Phù thủy bị cắn, đã dùng bình cứu trước đó | Không tự cứu được, Phù thủy chết |
 | GR_ROLE_WITCH_08c | Phù thủy bị cắn, tự cứu **và** độc người khác cùng đêm | Hợp lệ: Phù thủy sống, người bị độc chết |
-| GR_ROLE_WITCH_08d | Phù thủy bị cắn, Bảo vệ đã bảo vệ Phù thủy, Phù thủy vẫn dùng bình cứu | Phù thủy sống; bình cứu **bị tính là đã dùng** |
-| GR_ROLE_WITCH_08e | Bảo vệ đã bảo vệ người bị cắn A (không phải Phù thủy) | Phù thủy vẫn thấy A là mục tiêu của Sói (không lộ việc Bảo vệ đã cứu); cứu A thì bình cứu vẫn hết |
+| GR_ROLE_WITCH_08d | Phù thủy bị cắn, Phù thủy dùng bình cứu, rồi Bảo vệ (gọi sau Phù thủy) bảo vệ đúng Phù thủy | Phù thủy sống; bình cứu **bị tính là đã dùng** |
+| GR_ROLE_WITCH_08e | Bảo vệ (gọi sau Phù thủy) bảo vệ người bị cắn A (không phải Phù thủy) | Phù thủy vẫn thấy A là mục tiêu của Sói (không lộ việc Bảo vệ đã cứu); cứu A thì bình cứu vẫn hết |
 | GR_ROLE_WITCH_09 | Độc người đã chết / chính mình | Bị từ chối |
 | GR_ROLE_WITCH_10 | Sói cắn A, độc B, không cứu | A và B cùng chết; `NIGHT_RESULT` không phân biệt nguyên nhân |
 | GR_ROLE_WITCH_11 | Phù thủy đã chết hoặc hết cả 2 bình | `NIGHT_WITCH` **vẫn chạy đủ 20 s** (không lộ thông tin) |
 | GR_ROLE_WITCH_12 | Ván không có Phù thủy (bộ vai không có) | Không có pha `NIGHT_WITCH` |
 | GR_ROLE_WITCH_13 | Độc Thợ săn | Thợ săn chết và được bắn (`HUNTER_SHOT`) |
-| GR_ROLE_WITCH_14 | Hành động Phù thủy gửi trong `NIGHT` (trước bước 2) | Bị từ chối |
+| GR_ROLE_WITCH_14 | Hành động Phù thủy gửi trước hoặc sau bước `WITCH` (pha khác `NIGHT_WITCH`) | Bị từ chối |
 
 ### Thợ săn
 | ID | Tình huống | Kỳ vọng |
@@ -159,7 +162,7 @@ Người bị câm **không làm được gì** từ `DAY_ANNOUNCE` tới hết 
 
 | ID | Tình huống | Kỳ vọng |
 |---|---|---|
-| GR_ROLE_SIL_01 | Câm A, A sống qua đêm | `NIGHT_RESULT.silencedId = A` gửi cho **cả phòng**; `ROOM_SNAPSHOT.me.silenced = true` với A |
+| GR_ROLE_SIL_01 | Câm A, A sống qua đêm | `NIGHT_RESULT` **không có** `silencedId`; chỉ A nhận lời dẫn riêng `SILENCED` và `ROOM_SNAPSHOT.me.silenced = true`; quản trò là người/khán giả nhận `SILENCED` và `silencedId` trong view; người khác không biết ai bị câm (`VOTE_PROGRESS.aliveCount` vẫn đếm A) |
 | GR_ROLE_SIL_02 | Thời gian câm | A không publish được trong `DAY_ANNOUNCE`, `DAY_DISCUSSION`, `DAY_VOTE`, `VOTE_RESULT` (và `HUNTER_SHOT` ban ngày nếu có); đêm kế tiếp và ngày sau đó A nói lại bình thường |
 | GR_ROLE_SIL_03 | Mic bị chặn ở server | Token / quyền LiveKit của A có `canPublish = false`; client sửa code để publish vẫn bị SFU từ chối, người khác không nghe được A |
 | GR_ROLE_SIL_04 | A vẫn nghe | A vẫn subscribe được kênh chung ban ngày |
@@ -177,16 +180,16 @@ Người bị câm **không làm được gì** từ `DAY_ANNOUNCE` tới hết 
 | GR_ROLE_SIL_10 | Câm A, đêm sau B, đêm sau nữa A | Hợp lệ |
 | GR_ROLE_SIL_11 | Đêm trước bỏ lượt, đêm nay câm người của 2 đêm trước | Hợp lệ (chỉ so với mục tiêu của đêm liền trước; bỏ lượt thì được chọn bất kỳ ai) |
 | GR_ROLE_SIL_12 | Pháp sư bị giết đúng đêm đã chọn A | A vẫn bị câm ban ngày hôm sau |
-| GR_ROLE_SIL_13 | A bị giết đúng đêm bị câm | A chết; `silencedId = null` (hoặc A được ghi nhưng không có tác dụng — chấp nhận cả hai, miễn A tắt mic như người chết) |
+| GR_ROLE_SIL_13 | A bị giết đúng đêm bị câm | A chết; không có `SILENCED` cho A (hoặc A được ghi nhưng không có tác dụng — chấp nhận cả hai, miễn A tắt mic như người chết) |
 | GR_ROLE_SIL_14 | Câm một Sói | Sói vẫn nói bình thường ở kênh Sói đêm kế tiếp; chỉ bị tắt mic ban ngày |
 | GR_ROLE_SIL_15 | Đêm A bị câm, A là Sói | Kênh Sói đêm đó không bị ảnh hưởng (câm chỉ áp dụng ban ngày) |
 | GR_ROLE_SIL_16 | Mất kết nối / reload khi đang bị câm | Vào lại: `me.silenced = true`, token LiveKit mới vẫn `canPublish = false` |
 | GR_ROLE_SIL_17 | Thợ săn bị câm, bị treo trong ngày đó | Không có `HUNTER_SHOT`, không ai chết thêm |
 | GR_ROLE_SIL_18 | Pháp sư bị nguyền | Từ đêm sau mất khả năng câm, thành Sói |
 | GR_ROLE_SIL_19 | Câm người chết / quản trò / người `LEFT` | Bị từ chối |
-| GR_ROLE_SIL_20 | Pháp sư không chọn trước hết giờ | Không ai bị câm, `silencedId = null`; `NIGHT` chỉ kết thúc sớm khi Pháp sư cũng đã chọn |
+| GR_ROLE_SIL_20 | Pháp sư không chọn trước hết giờ | Không ai bị câm, không có `SILENCED`; bước `SILENCER` kết thúc sớm khi Pháp sư còn sống đã chọn, nếu không thì chạy hết giờ |
 | GR_ROLE_SIL_21 | Quản trò là người khi có người bị câm | Quản trò vẫn nói được; A vẫn câm |
-| GR_ROLE_SIL_22 | `roleCounts` không có Pháp sư | `silencedId` luôn `null` |
+| GR_ROLE_SIL_22 | `roleCounts` không có Pháp sư | Không có bước `SILENCER`, không bao giờ có `SILENCED` |
 | GR_ROLE_SIL_24 | Host bị câm gửi `SKIP_DISCUSSION` (quản trò tự động) | `PLAYER_SILENCED`; thảo luận chạy hết giờ |
 | GR_ROLE_SIL_25 | Thợ săn từng bị câm, bị giết đêm hôm sau | Được bắn bình thường |
 | GR_ROLE_SIL_26 | Người bị câm bấm "Rời phòng" | Được rời, thành `LEFT` |
@@ -199,7 +202,12 @@ Người bị câm **không làm được gì** từ `DAY_ANNOUNCE` tới hết 
 | GR_ROLE_GEN_02 | Gửi hành động của vai khác (giả mạo payload) | Bị từ chối, ghi log cảnh báo |
 | GR_ROLE_GEN_03 | Hành động gửi sau khi pha đã chuyển (`version` cũ) | Bị từ chối |
 | GR_ROLE_GEN_04 | Người có vai không hành động trước hết giờ | Bỏ lượt, đêm vẫn kết thúc |
-| GR_ROLE_GEN_05 | Mọi người có vai ở bước `NIGHT` đã chọn | `NIGHT` kết thúc sớm; event gửi người khác không cho biết ai đã chọn |
+| GR_ROLE_GEN_05 | Mọi người của vai đang được gọi đã chọn | Bước đó kết thúc sớm, sang bước kế; event gửi người khác không cho biết ai đã chọn |
+| GR_ROLE_GEN_07 | Thứ tự bước đêm 1 khi `roleCounts` có đủ vai | `PHASE_CHANGED.step`: `WEREWOLF`, `MINION`, `CURSED_WOLF`, `SEER`, `WITCH`, `HUNTER`, `BODYGUARD`, `SILENCER`; vai không có trong `roleCounts` bị bỏ qua (riêng `WEREWOLF` luôn có) |
+| GR_ROLE_GEN_08 | Đêm 2 trở đi | Không còn bước `MINION`; các bước khác giữ thứ tự |
+| GR_ROLE_GEN_09 | Vai đang được gọi đã chết (kể cả Thợ săn, Kẻ phản bội) | Vẫn có `NIGHT_WAKE`/`NIGHT_SLEEP` và bước chạy hết giờ; không ai ngoài người của vai đó nhận `NIGHT_ACTION_REQUIRED` |
+| GR_ROLE_GEN_10 | Gửi `NIGHT_TARGET`/`CURSE`/`WITCH_ACTION` khi chưa tới hoặc đã qua bước của vai mình | `ACTION_NOT_ALLOWED` (hoặc `PHASE_MISMATCH` nếu sai pha) |
+| GR_ROLE_GEN_11 | Hết giờ bước mà không hành động | Coi như không chọn gì (không cắn/soi/cứu/độc/nguyền/bảo vệ/câm) |
 | GR_ROLE_GEN_06 | Thứ tự giải quyết: Sói cắn A, Bảo vệ A, Phù thủy độc A, Tiên tri soi A | A chết (độc); `SEER_RESULT` vẫn gửi |
 
 ## 3. Pha ban ngày & bỏ phiếu (GR_DAY, GR_VOTE)

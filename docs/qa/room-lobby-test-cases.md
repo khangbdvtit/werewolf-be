@@ -83,7 +83,7 @@ Nguồn: `GAME_RULES.md` (§0–§2, §4), `api/REST.md`, `api/WEBSOCKET.md`. �
 | SP_01 | Người chưa ở trong ván vào phòng `IN_GAME` | Thành khán giả (`me.isSpectator = true`), không có vai, không lấy thẻ |
 | SP_02 | Người `LEFT` vào lại | Thành khán giả |
 | SP_03 | Khán giả thứ 21 | `409 ROOM_FULL`; khán giả không tính vào `maxPlayers` |
-| SP_04 | Khán giả thấy toàn bộ | Nhận `SPECTATOR_VIEW` (`FullView`: vai, lựa chọn đêm, `silencedId`, `bittenId`, `curseIntent`) khi vào xem, đầu ván và mỗi khi có thay đổi |
+| SP_04 | Khán giả thấy toàn bộ | Nhận `SPECTATOR_VIEW` (`FullView`: vai, lựa chọn đêm, `silencedId`, `bittenId`, `curseIntent`; riêng khán giả/quản trò mới thấy `silencedId`, `NIGHT_RESULT` không còn trường này) khi vào xem, đầu ván và mỗi khi có thay đổi |
 | SP_05 | Chống lộ thông tin từ khán giả sang người sống | Khán giả luôn tắt mic; không gửi được kênh `ROOM` trong ván; kênh `SPECTATOR` không tới người sống; mọi event riêng của khán giả gửi qua `/user/queue/events` (không qua topic chung mà người sống cũng subscribe) |
 | SP_06 | Người sống bắt toàn bộ payload (topic chung + kênh riêng) khi có khán giả | Không bao giờ nhận `SPECTATOR_VIEW` hay `SPECTATOR_CHAT`; topic chung không chứa vai ẩn |
 | SP_07 | Người chết | Ở kênh `SPECTATOR` nhưng **không** nhận `SPECTATOR_VIEW` (chỉ thông tin công khai). Rủi ro đã chấp nhận: khán giả có thể kể vai trong kênh `SPECTATOR` cho người chết đọc; người chết không nói/chat được với người sống nên không lộ ra ngoài |
