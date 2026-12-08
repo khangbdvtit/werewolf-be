@@ -30,6 +30,10 @@ final class GameEngine {
 	static final int WITCH_SECONDS = 20;
 	static final int ANNOUNCE_SECONDS = 8;
 	static final int HUNTER_SECONDS = 15;
+	static final int NIGHT_STEP_SECONDS = 15;
+	static final int HUNTER_CALL_SECONDS = 5;
+	/** Thứ tự quản trò gọi vai ban đêm (§3.0); WEREWOLF là cả bầy Sói. */
+	static final List<Role> NIGHT_STEPS = List.of(Role.SEER, Role.BODYGUARD, Role.SILENCER, Role.HUNTER, Role.WEREWOLF, Role.WITCH);
 	static final int VOTE_RESULT_SECONDS = 8;
 	static final int ENDED_SECONDS = 15;
 	static final int TEXT_MAX = 200;
@@ -128,6 +132,7 @@ final class GameEngine {
 		requirePhase(g, Phase.NIGHT);
 		var p = alivePlayer(g, actor);
 		var role = p.getRole();
+		requireStep(g, role);
 		if (target != null) {
 			var t = g.player(target).filter(Player::isAlive).orElseThrow(() -> bad("INVALID_TARGET", "Target must be alive"));
 			switch (role) {
@@ -154,13 +159,14 @@ final class GameEngine {
 		if (role.wolfSide) markWolfCounts(g, before);
 		out.user(actor, "ACTION_ACK", new ActionAck("NIGHT_TARGET", target));
 		if (role.wolfSide) out.users(g.aliveWolves(), "WOLF_TARGETS", wolfTargets(g));
-		if (nightComplete(g)) advance(g, out);
+		if (stepComplete(g)) advance(g, out);
 	}
 
 	private void curse(GameState g, UUID actor, boolean enabled, Outbox out) {
 		requirePhase(g, Phase.NIGHT);
 		var p = alivePlayer(g, actor);
 		if (p.getRole() != Role.CURSED_WOLF) throw bad("ACTION_NOT_ALLOWED", "Only the Cursed Wolf can curse");
+		requireStep(g, p.getRole());
 		if (g.isCurseUsed()) throw bad("ACTION_NOT_ALLOWED", "Curse already used");
 		g.setCurseIntent(enabled);
 		out.user(actor, "ACTION_ACK", new ActionAck("CURSE", null));
@@ -203,7 +209,7 @@ final class GameEngine {
 		else g.getVotes().put(actor, target);
 		g.getVoted().add(actor);
 		out.user(actor, "ACTION_ACK", new ActionAck("VOTE", target));
-		out.pub("VOTE_PROGRESS", new VoteProgress(g.getVoted().size(), eligibleVoters(g).size()));
+		out.pub("VOTE_PROGRESS", new VoteProgress(g.getVoted().size(), g.alive().size()));
 		out.pub("VOTE_TARGETS", voteTargets(g));
 		if (g.getVoted().containsAll(eligibleVoters(g))) advance(g, out);
 	}
@@ -300,18 +306,10 @@ final class GameEngine {
 			}
 			case ROLE_REVEAL -> startNight(g, out);
 			case NIGHT -> {
-				g.setBitten(wolfTarget(g));
-				if (g.hasRole(Role.WITCH)) {
-					enter(g, Phase.NIGHT_WITCH, WITCH_SECONDS, out);
-					out.narrate("WITCH_WAKES", "Phù thủy thức dậy.", Map.of());
-					g.aliveWith(Role.WITCH).ifPresent(w -> out.user(w.getId(), "NIGHT_ACTION_REQUIRED",
-							new ActionRequired(Role.WITCH, candidates(g, w.getId()), g.getEndsAt(),
-									constraints("bittenId", g.getBitten(), "potions", new Potions(!g.isHealUsed(), !g.isPoisonUsed())))));
-				} else {
-					resolveNight(g, out);
-				}
+				if (g.getNightStep() == Role.WEREWOLF) g.setBitten(wolfTarget(g));
+				nextNightStep(g, out);
 			}
-			case NIGHT_WITCH -> resolveNight(g, out);
+			case NIGHT_WITCH -> nextNightStep(g, out);
 			case DAY_ANNOUNCE -> afterDeaths(g, Phase.DAY_DISCUSSION, out);
 			case HUNTER_SHOT -> {
 				var target = g.getHunterTarget();
@@ -374,27 +372,87 @@ final class GameEngine {
 		g.setSilencedToday(null);
 		g.getVotes().clear();
 		g.getVoted().clear();
-		enter(g, Phase.NIGHT, g.getSettings().nightSeconds(), out);
+		g.setNightStep(null);
 		out.narrate("NIGHT_FALLS", "Đêm thứ " + g.getDay() + " buông xuống. Mọi người nhắm mắt.", Map.of("day", g.getDay()));
+		nextNightStep(g, out);
+	}
+
+	/** Khép bước hiện tại ("nhắm mắt") rồi gọi vai kế tiếp có trong ván; hết vai thì giải quyết đêm. */
+	private void nextNightStep(GameState g, Outbox out) {
+		var prev = g.getNightStep();
+		if (prev != null) out.narrate("NIGHT_SLEEP", callName(prev) + " nhắm mắt.", Map.of("role", prev));
+		for (int i = prev == null ? 0 : NIGHT_STEPS.indexOf(prev) + 1; i < NIGHT_STEPS.size(); i++) {
+			var step = NIGHT_STEPS.get(i);
+			if (step == Role.WEREWOLF || g.getSettings().roleCounts().getOrDefault(step, 0) > 0) { // theo bộ bài gốc, không lộ vai bị nguyền
+				enterNightStep(g, step, out);
+				return;
+			}
+		}
+		g.setNightStep(null);
+		resolveNight(g, out);
+	}
+
+	/** Vai chết vẫn được gọi (chạy hết giờ) để không lộ ai còn sống. */
+	private void enterNightStep(GameState g, Role step, Outbox out) {
+		g.setNightStep(step);
+		int seconds = switch (step) {
+			case WEREWOLF -> g.getSettings().nightSeconds();
+			case WITCH -> WITCH_SECONDS;
+			case HUNTER -> HUNTER_CALL_SECONDS;
+			default -> NIGHT_STEP_SECONDS;
+		};
+		enter(g, step == Role.WITCH ? Phase.NIGHT_WITCH : Phase.NIGHT, seconds, step, out);
+		out.narrate("NIGHT_WAKE", callName(step) + " thức dậy.", Map.of("role", step));
 		for (var p : g.alive()) {
+			if (stepOf(p.getRole()) != step) continue;
+			out.narrateTo(List.of(p.getId()), true, step.name() + "_PROMPT", prompt(step), Map.of());
+			if (step == Role.HUNTER) continue; // Thợ săn không có hành động ban đêm
 			var c = switch (p.getRole()) {
-				case WEREWOLF -> constraints();
 				case CURSED_WOLF -> constraints("curseAvailable", !g.isCurseUsed());
-				case SEER -> constraints();
 				case BODYGUARD -> constraints("cannotProtect", g.getBodyguardLast());
 				case SILENCER -> constraints("cannotSilence", g.getSilencerLast());
-				default -> null;
+				case WITCH -> constraints("bittenId", g.getBitten(), "potions", new Potions(!g.isHealUsed(), !g.isPoisonUsed()));
+				default -> constraints();
 			};
-			if (c != null) {
-				out.user(p.getId(), "NIGHT_ACTION_REQUIRED", new ActionRequired(p.getRole(), candidates(g, p.getId()), g.getEndsAt(), c));
-			}
+			out.user(p.getId(), "NIGHT_ACTION_REQUIRED", new ActionRequired(p.getRole(), candidates(g, p.getId()), g.getEndsAt(), c));
 		}
 	}
 
-	private boolean nightComplete(GameState g) {
-		return g.alive().stream()
-				.filter(p -> List.of(Role.WEREWOLF, Role.CURSED_WOLF, Role.SEER, Role.BODYGUARD, Role.SILENCER).contains(p.getRole()))
-				.allMatch(p -> g.getNightActed().contains(p.getId()));
+	/** Bước đêm của một vai (Sói nguyền gộp vào bầy Sói). */
+	private static Role stepOf(Role role) {
+		return role == Role.CURSED_WOLF ? Role.WEREWOLF : role;
+	}
+
+	private static void requireStep(GameState g, Role role) {
+		if (stepOf(role) != g.getNightStep()) throw bad("ACTION_NOT_ALLOWED", "Not your turn tonight");
+	}
+
+	/** Bước kết thúc sớm khi có người của vai đó còn sống và tất cả đã chọn; không ai còn sống thì chờ hết giờ. */
+	private boolean stepComplete(GameState g) {
+		var actors = g.alive().stream().filter(p -> stepOf(p.getRole()) == g.getNightStep()).toList();
+		return !actors.isEmpty() && actors.stream().allMatch(p -> g.getNightActed().contains(p.getId()));
+	}
+
+	private static String callName(Role step) {
+		return switch (step) {
+			case SEER -> "Tiên tri";
+			case BODYGUARD -> "Bảo vệ";
+			case SILENCER -> "Pháp sư câm lặng";
+			case HUNTER -> "Thợ săn";
+			case WITCH -> "Phù thủy";
+			default -> "Sói";
+		};
+	}
+
+	private static String prompt(Role step) {
+		return switch (step) {
+			case SEER -> "Tiên tri, hãy chọn một người để soi.";
+			case BODYGUARD -> "Bảo vệ, hãy chọn một người để che chở đêm nay.";
+			case SILENCER -> "Pháp sư câm lặng, hãy chọn một người để câm lặng suốt ngày mai.";
+			case HUNTER -> "Thợ săn, đêm nay bạn không cần làm gì. Hãy giữ im lặng.";
+			case WITCH -> "Phù thủy, hãy quyết định dùng bình cứu hay bình độc.";
+			default -> "Sói, hãy cùng chọn một người để cắn.";
+		};
 	}
 
 	/** §3.1 bước 1: phiếu cuối của mỗi Sói còn sống; nhiều nhất bị cắn, hoà thì ai đạt mức đó sớm hơn; không ai chọn → không cắn. */
@@ -478,16 +536,17 @@ final class GameEngine {
 		g.setSilencedToday(silencerTarget != null && g.player(silencerTarget).map(Player::isAlive).orElse(false) ? silencerTarget : null);
 
 		enter(g, Phase.DAY_ANNOUNCE, ANNOUNCE_SECONDS, out);
-		out.pub("NIGHT_RESULT", new NightResult(g.getDay(), deaths, g.getSilencedToday()));
+		out.pub("NIGHT_RESULT", new NightResult(g.getDay(), deaths));
 		if (deaths.isEmpty()) {
 			out.narrate("DAY_BREAKS_NO_DEATH", "Trời sáng. Đêm qua không ai chết.", Map.of("day", g.getDay()));
 		} else {
 			var names = String.join(", ", dying.stream().map(Player::getDisplayName).toList());
 			out.narrate("DAY_BREAKS", "Trời sáng. Đêm qua " + names + " đã chết.", Map.of("day", g.getDay()));
 		}
-		if (g.getSilencedToday() != null) {
-			out.narrate("SILENCED", g.player(g.getSilencedToday()).orElseThrow().getDisplayName() + " bị câm lặng hôm nay.",
-					Map.of("playerId", g.getSilencedToday()));
+		if (g.getSilencedToday() != null) { // chỉ người đó và quản trò/khán giả được biết (§1)
+			var silenced = g.getSilencedToday();
+			out.narrateTo(List.of(silenced), false, "SILENCED", "Bạn bị câm lặng suốt ngày hôm nay.", Map.of("playerId", silenced));
+			out.narrateViewers("SILENCED", g.player(silenced).orElseThrow().getDisplayName() + " bị câm lặng hôm nay.", Map.of("playerId", silenced));
 		}
 		if (converted != null) sendRoles(g, g.alive().stream().filter(p -> p.getRole().wolfSide).toList(), out);
 	}
@@ -564,10 +623,14 @@ final class GameEngine {
 	}
 
 	private void enter(GameState g, Phase phase, int seconds, Outbox out) {
+		enter(g, phase, seconds, null, out);
+	}
+
+	private void enter(GameState g, Phase phase, int seconds, Role step, Outbox out) {
 		g.setPhase(phase);
 		g.setEndsAt(Instant.now(clock).plusSeconds(seconds));
 		g.setVersion(g.getVersion() + 1);
-		out.pub("PHASE_CHANGED", new PhaseChanged(phase, g.getDay(), g.getEndsAt()));
+		out.pub("PHASE_CHANGED", new PhaseChanged(phase, g.getDay(), g.getEndsAt(), step));
 	}
 
 	// ---------------------------------------------------------------- góc nhìn
@@ -590,6 +653,7 @@ final class GameEngine {
 		view.put("phase", g.getPhase());
 		view.put("day", g.getDay());
 		view.put("endsAt", g.getEndsAt());
+		view.put("step", g.getNightStep());
 		view.put("narrator", new NarratorInfo(g.getNarratorId() == null ? "AUTO" : "PLAYER", g.getNarratorId()));
 		view.put("players", g.getPlayers().stream()
 				.map(p -> new PlayerView(p.getId(), p.getDisplayName(), p.getSeat(), p.isAlive(), p.getRevealedRole())).toList());
@@ -615,7 +679,7 @@ final class GameEngine {
 		}
 		view.put("me", mine);
 		if (g.getPhase() == Phase.DAY_VOTE) {
-			view.put("votes", new VoteProgress(g.getVoted().size(), eligibleVoters(g).size()));
+			view.put("votes", new VoteProgress(g.getVoted().size(), g.alive().size()));
 			view.put("voteTargets", voteTargets(g).votes());
 		}
 		return view;
@@ -703,7 +767,7 @@ final class GameEngine {
 	record RolePickStarted(int cardCount, Instant endsAt) {}
 	record CardPicked(int index, UUID playerId, boolean auto) {}
 	record RoleAssigned(Role role, List<UUID> teammates) {}
-	record PhaseChanged(Phase phase, int day, Instant endsAt) {}
+	record PhaseChanged(Phase phase, int day, Instant endsAt, Role step) {}
 	record ActionRequired(Role role, List<UUID> candidates, Instant endsAt, Map<String, Object> constraints) {}
 	record Potions(boolean heal, boolean poison) {}
 	record ActionAck(String actionType, UUID targetId) {}
@@ -715,7 +779,7 @@ final class GameEngine {
 
 	record NarratorChanged(UUID playerId, UUID previousId) {}
 	record DeathView(UUID playerId) {}
-	record NightResult(int day, List<DeathView> deaths, UUID silencedId) {}
+	record NightResult(int day, List<DeathView> deaths) {}
 	record PlayerDied(UUID playerId, String cause, UUID by) {}
 	record VoteProgress(int votedCount, int aliveCount) {}
 	record VoteChoice(UUID voterId, UUID targetId) {}

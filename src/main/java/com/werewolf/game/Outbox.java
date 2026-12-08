@@ -38,6 +38,17 @@ final class Outbox {
 		items.add(new Out(To.GHOSTS, List.of(), type, payload));
 	}
 
+	/** Lời dẫn riêng cho {@code ids} (+ quản trò là người và khán giả nếu {@code alsoViewers}). */
+	void narrateTo(Collection<UUID> ids, boolean alsoViewers, String key, String text, Map<String, Object> params) {
+		var m = new NarratorMessage(UUID.randomUUID(), text, key, params);
+		users(ids, "NARRATOR_MESSAGE", m);
+		if (alsoViewers) viewers("NARRATOR_MESSAGE", m);
+	}
+
+	void narrateViewers(String key, String text, Map<String, Object> params) {
+		viewers("NARRATOR_MESSAGE", new NarratorMessage(UUID.randomUUID(), text, key, params));
+	}
+
 	void narrate(String key, String text, Map<String, Object> params) {
 		pub("NARRATOR_MESSAGE", new NarratorMessage(UUID.randomUUID(), text, key, params));
 	}

@@ -23,13 +23,18 @@ final class BotBrain {
 		if (me == null || me.isLeft()) return null;
 		return switch (g.getPhase()) {
 			case ROLE_PICK -> me.getRole() != null ? null : pickCard(g, random);
-			case NIGHT -> !me.isAlive() || g.getNightActed().contains(bot) ? null : night(g, me, random);
+			case NIGHT -> !me.isAlive() || g.getNightActed().contains(bot) || stepOf(me.getRole()) != g.getNightStep() ? null : night(g, me, random);
 			case NIGHT_WITCH -> me.isAlive() && me.getRole() == Role.WITCH && !g.isWitchActed() ? witch(g, bot, random) : null;
 			case HUNTER_SHOT -> bot.equals(g.getHunter()) ? action("HUNTER_SHOT", pick(g, random, p -> !p.getId().equals(bot))) : null;
 			case DAY_VOTE -> !me.isAlive() || bot.equals(g.getSilencedToday()) || g.getVoted().contains(bot) ? null
 					: action("VOTE", pick(g, random, p -> !p.getId().equals(bot) && !friends(g, me).contains(p.getId())));
 			default -> null;
 		};
+	}
+
+	/** Bước đêm của vai (Sói nguyền cùng bước với bầy Sói). */
+	private static Role stepOf(Role role) {
+		return role == Role.CURSED_WOLF ? Role.WEREWOLF : role;
 	}
 
 	private static GameAction pickCard(GameState g, Random random) {

@@ -57,6 +57,8 @@ class GameState {
 	private Map<Integer, UUID> cardOwners = new HashMap<>();
 
 	// NIGHT
+	/** Vai đang được quản trò gọi (§3.0); null ngoài đêm. */
+	private Role nightStep;
 	private Map<UUID, UUID> nightChoices = new HashMap<>();
 	private Set<UUID> nightActed = new HashSet<>();
 	/** Mục tiêu Sói → phần tử k = lượt (wolfTick) gần nhất người đó lên k+1 phiếu; hoà thì ai đạt mức đó sớm hơn bị cắn (§3.1). */
@@ -104,10 +106,5 @@ class GameState {
 	List<UUID> aliveWolves() {
 		return players.stream().filter(p -> p.isAlive() && p.getRole() != null && p.getRole().wolfSide)
 				.map(Player::getId).toList();
-	}
-
-	boolean hasRole(Role role) {
-		return players.stream().anyMatch(p -> p.getRole() == role)
-				|| (phase == Phase.ROLE_PICK && deck.contains(role));
 	}
 }
