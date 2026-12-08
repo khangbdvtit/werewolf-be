@@ -90,7 +90,7 @@ Engine phải nhận `RandomGenerator` qua constructor (production dùng `Secure
 | GR_ROLE_CW_12 | Người thường (không phải Sói nguyền) gửi lệnh nguyền | Bị từ chối |
 | GR_ROLE_CW_15 | Sói nguyền gửi `CURSE` ngoài bước `CURSED_WOLF` (vd trong bước `WEREWOLF`) | `ACTION_NOT_ALLOWED` |
 | GR_ROLE_CW_16 | Sói nguyền đã chết hoặc đã nguyền xong | Bước `CURSED_WOLF` vẫn được gọi (`NIGHT_WAKE`/`NIGHT_SLEEP`) và chạy hết giờ; không có `NIGHT_ACTION_REQUIRED` mới |
-| GR_ROLE_CW_17 | Sói nguyền gửi `CURSE` trong bước của mình | Bước kết thúc sớm; hết giờ không gửi = không nguyền |
+| GR_ROLE_CW_17 | Sói nguyền gửi `CURSE` trong bước của mình | Bước vẫn chạy hết giờ rồi mới sang bước kế; hết giờ không gửi = không nguyền |
 | GR_ROLE_CW_13 | Nguyền khiến phe Sói ≥ người còn lại | Sói thắng ở cuối `DAY_ANNOUNCE` |
 | GR_ROLE_CW_14 | `revealRoleOnDeath = true`, người bị nguyền chết sau đó | Lộ vai hiện tại (`WEREWOLF`) ❔ hết ván có hiện vai gốc không |
 
@@ -187,7 +187,7 @@ Người bị câm **không làm được gì** từ `DAY_ANNOUNCE` tới hết 
 | GR_ROLE_SIL_17 | Thợ săn bị câm, bị treo trong ngày đó | Không có `HUNTER_SHOT`, không ai chết thêm |
 | GR_ROLE_SIL_18 | Pháp sư bị nguyền | Từ đêm sau mất khả năng câm, thành Sói |
 | GR_ROLE_SIL_19 | Câm người chết / quản trò / người `LEFT` | Bị từ chối |
-| GR_ROLE_SIL_20 | Pháp sư không chọn trước hết giờ | Không ai bị câm, không có `SILENCED`; bước `SILENCER` kết thúc sớm khi Pháp sư còn sống đã chọn, nếu không thì chạy hết giờ |
+| GR_ROLE_SIL_20 | Pháp sư không chọn trước hết giờ | Không ai bị câm, không có `SILENCED`; bước `SILENCER` luôn chạy hết giờ |
 | GR_ROLE_SIL_21 | Quản trò là người khi có người bị câm | Quản trò vẫn nói được; A vẫn câm |
 | GR_ROLE_SIL_22 | `roleCounts` không có Pháp sư | Không có bước `SILENCER`, không bao giờ có `SILENCED` |
 | GR_ROLE_SIL_24 | Host bị câm gửi `SKIP_DISCUSSION` (quản trò tự động) | `PLAYER_SILENCED`; thảo luận chạy hết giờ |
@@ -202,7 +202,7 @@ Người bị câm **không làm được gì** từ `DAY_ANNOUNCE` tới hết 
 | GR_ROLE_GEN_02 | Gửi hành động của vai khác (giả mạo payload) | Bị từ chối, ghi log cảnh báo |
 | GR_ROLE_GEN_03 | Hành động gửi sau khi pha đã chuyển (`version` cũ) | Bị từ chối |
 | GR_ROLE_GEN_04 | Người có vai không hành động trước hết giờ | Bỏ lượt, đêm vẫn kết thúc |
-| GR_ROLE_GEN_05 | Mọi người của vai đang được gọi đã chọn | Bước đó kết thúc sớm, sang bước kế; event gửi người khác không cho biết ai đã chọn |
+| GR_ROLE_GEN_05 | Mọi người của vai đang được gọi đã chọn | Bước vẫn chạy hết giờ (không kết thúc sớm), rồi mới sang bước kế; event gửi người khác không cho biết ai đã chọn |
 | GR_ROLE_GEN_07 | Thứ tự bước đêm 1 khi `roleCounts` có đủ vai | `PHASE_CHANGED.step`: `WEREWOLF`, `MINION`, `CURSED_WOLF`, `SEER`, `WITCH`, `HUNTER`, `BODYGUARD`, `SILENCER`; vai không có trong `roleCounts` bị bỏ qua (riêng `WEREWOLF` luôn có) |
 | GR_ROLE_GEN_08 | Đêm 2 trở đi | Không còn bước `MINION`; các bước khác giữ thứ tự |
 | GR_ROLE_GEN_09 | Vai đang được gọi đã chết (kể cả Thợ săn, Kẻ phản bội) | Vẫn có `NIGHT_WAKE`/`NIGHT_SLEEP` và bước chạy hết giờ; không ai ngoài người của vai đó nhận `NIGHT_ACTION_REQUIRED` |
@@ -218,7 +218,7 @@ Người bị câm **không làm được gì** từ `DAY_ANNOUNCE` tới hết 
 | GR_DAY_02 | Người có quyền gửi `SKIP_DISCUSSION` (xem GR_NARR_05) | Sang `DAY_VOTE` ngay |
 | GR_DAY_03 | Gửi `SKIP_DISCUSSION` ở pha khác | Bị từ chối |
 | GR_VOTE_01 | A nhận nhiều phiếu nhất | A bị loại; vai A lộ nếu `revealRoleOnDeath` |
-| GR_VOTE_02 | Hoà phiếu cao nhất | Không ai bị loại |
+| GR_VOTE_02 | Hoà phiếu cao nhất | Không ai bị loại; lời dẫn `VOTE_NONE` = "Hoà phiếu, không ai bị treo cổ hôm nay." |
 | GR_VOTE_03 | Phiếu trắng nhiều nhất (vd 4 trắng, 3 cho A) | Không ai bị loại |
 | GR_VOTE_04 | Phiếu trắng hoà với người nhiều phiếu nhất (3 trắng, 3 cho A) | Không ai bị loại (coi là hoà) |
 | GR_VOTE_05 | Không ai bỏ phiếu | Không ai bị loại |

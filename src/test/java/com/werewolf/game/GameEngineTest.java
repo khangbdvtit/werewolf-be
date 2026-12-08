@@ -148,16 +148,24 @@ class GameEngineTest {
 		var g = night();
 		act(g, 0, "NIGHT_TARGET", p(7));
 		act(g, 1, "NIGHT_TARGET", p(7));
-		// đủ Sói chọn → bầy chốt, sang bước Sói nguyền
+		assertThat(g.getNightStep()).isEqualTo(WEREWOLF); // đủ Sói chọn vẫn chờ hết giờ bước
+		advance(g);
 		assertThat(g.getBitten()).isEqualTo(p(7));
 		assertThat(g.getNightStep()).isEqualTo(CURSED_WOLF);
 		engine.handle(g, p(1), new GameAction("CURSE", null, false, null, null, null, null), out);
+		assertThat(g.getNightStep()).isEqualTo(CURSED_WOLF); // Sói nguyền đã quyết vẫn chờ hết giờ
+		advance(g);
 		act(g, 2, "NIGHT_TARGET", p(1)); // Tiên tri soi Sói nguyền
+		advance(g);
 		assertThat(g.getPhase()).isEqualTo(Phase.NIGHT_WITCH);
 		witch(g, false, null);
+		assertThat(g.getPhase()).isEqualTo(Phase.NIGHT_WITCH); // Phù thủy đã quyết vẫn chờ hết giờ
+		advance(g);
 		advance(g); // bước Thợ săn không có hành động
 		act(g, 3, "NIGHT_TARGET", p(7)); // Bảo vệ
+		advance(g);
 		act(g, 6, "NIGHT_TARGET", null); // Pháp sư bỏ lượt
+		advance(g);
 
 		assertThat(g.getPhase()).isEqualTo(Phase.DAY_ANNOUNCE);
 		assertThat(g.player(p(7)).orElseThrow().isAlive()).isTrue();
@@ -200,8 +208,11 @@ class GameEngineTest {
 		var g = night();
 		act(g, 0, "NIGHT_TARGET", p(5)); // cắn Thợ săn
 		act(g, 1, "NIGHT_TARGET", p(5));
+		toStep(g, CURSED_WOLF);
 		engine.handle(g, p(1), new GameAction("CURSE", null, true, null, null, null, null), out);
+		toStep(g, SEER);
 		act(g, 2, "NIGHT_TARGET", p(5)); // Tiên tri soi đúng người đó
+		toStep(g, WITCH);
 		witch(g, false, null);
 		finishNight(g);
 
@@ -219,6 +230,7 @@ class GameEngineTest {
 		var g = night();
 		act(g, 0, "NIGHT_TARGET", p(7));
 		act(g, 1, "NIGHT_TARGET", p(7));
+		toStep(g, CURSED_WOLF);
 		engine.handle(g, p(1), new GameAction("CURSE", null, true, null, null, null, null), out);
 		toStep(g, BODYGUARD);
 		act(g, 3, "NIGHT_TARGET", p(7));
@@ -334,11 +346,13 @@ class GameEngineTest {
 		var g = night();
 		toStep(g, BODYGUARD);
 		act(g, 3, "NIGHT_TARGET", p(7));
+		toStep(g, SILENCER);
 		act(g, 6, "NIGHT_TARGET", p(5));
 		toNextNight(g);
 		toStep(g, BODYGUARD);
 		assertThatThrownBy(() -> act(g, 3, "NIGHT_TARGET", p(7))).isInstanceOf(ApiException.class);
-		act(g, 3, "NIGHT_TARGET", null); // bỏ lượt đêm 2, sang bước Pháp sư
+		act(g, 3, "NIGHT_TARGET", null); // bỏ lượt đêm 2
+		toStep(g, SILENCER);
 		assertThatThrownBy(() -> act(g, 6, "NIGHT_TARGET", p(5))).isInstanceOf(ApiException.class);
 		toNextNight(g);
 		toStep(g, BODYGUARD);
@@ -360,6 +374,7 @@ class GameEngineTest {
 		witch(g, false, null);
 		toStep(g, SILENCER);
 		act(g, 6, "NIGHT_TARGET", p(2)); // câm Tiên tri
+		advance(g);
 		assertThat(g.getSilencedToday()).isEqualTo(p(2));
 		// người chơi khác không biết ai bị câm: chỉ người đó và quản trò/khán giả nhận lời dẫn
 		var silencedMsgs = events("NARRATOR_MESSAGE").stream().filter(o -> ((Outbox.NarratorMessage) o.payload()).key().equals("SILENCED")).toList();
@@ -424,6 +439,8 @@ class GameEngineTest {
 		act(g, 1, "VOTE", p(6));
 		advance(g);
 		assertThat(((GameEngine.VoteResult) events("VOTE_RESULT").getFirst().payload()).eliminated()).isNull();
+		assertThat(events("NARRATOR_MESSAGE").stream().map(o -> (Outbox.NarratorMessage) o.payload()).filter(m -> m.key().equals("VOTE_NONE")))
+				.singleElement().extracting(Outbox.NarratorMessage::text).isEqualTo("Hoà phiếu, không ai bị treo cổ hôm nay.");
 	}
 
 	@Test
@@ -460,6 +477,8 @@ class GameEngineTest {
 		assertThat(((GameEngine.WolfTargets) targets.payload()).choices())
 				.containsExactlyInAnyOrder(new GameEngine.WolfChoice(p(0), p(3)), new GameEngine.WolfChoice(p(1), p(4)));
 		act(g, 2, "NIGHT_TARGET", p(4));
+		assertThat(g.getPhase()).isEqualTo(Phase.NIGHT); // đủ Sói chọn vẫn chờ hết giờ
+		advance(g);
 		assertThat(g.getPhase()).isEqualTo(Phase.DAY_ANNOUNCE);
 		assertThat(g.player(p(4)).orElseThrow().isAlive()).isFalse();
 		assertThat(g.player(p(3)).orElseThrow().isAlive()).isTrue();
@@ -506,6 +525,7 @@ class GameEngineTest {
 
 		toStep(g, SEER);
 		act(g, 3, "NIGHT_TARGET", p(2)); // Tiên tri soi Kẻ phản bội
+		finishNight(g); // kết quả soi chỉ có sau bước cuối
 		assertThat(((GameState.SeerCheck) events("SEER_RESULT").getFirst().payload()).isWerewolf()).isFalse();
 
 		// 2 Sói vs 1 Dân + Kẻ phản bội → Sói thắng; 2 Sói vs 2 Dân + Kẻ phản bội → chưa

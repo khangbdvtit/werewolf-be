@@ -111,8 +111,9 @@ Mỗi đêm chạy tuần tự các bước theo thứ tự cố định: **Sói
 - Mỗi bước, quản trò (ở mọi chế độ) đọc lời dẫn công khai `NIGHT_WAKE` ("X thức dậy") rồi, khi bước xong, `NIGHT_SLEEP` ("X nhắm mắt"). Người đang được gọi nhận thêm một lời nhắc riêng (`<ROLE>_PROMPT`) và `NIGHT_ACTION_REQUIRED` (nếu vai đó có hành động). Toàn bộ lời dẫn hiện đầy đủ trong khung chat quản trò.
 - **Bước Sói**: mọi Sói còn sống (`WEREWOLF` và `CURSED_WOLF`) chọn mục tiêu cắn như §3.1 bước 1. Hết bước, mục tiêu của bầy được chốt (`bitten`).
 - **Bước Kẻ phản bội**: chỉ ở đêm 1, chỉ khi `roleCounts` có `MINION`. Không có hành động (5 giây giữ nhịp). Từ đêm 2 trở đi không gọi nữa.
-- **Bước Sói nguyền**: **luôn được gọi** khi `roleCounts` có `CURSED_WOLF`, dù đã nguyền rồi, đã chết hay chưa. Người còn sống và chưa dùng lời nguyền gửi `CURSE` (`enabled` true/false) cho mục tiêu bầy vừa chốt; bước kết thúc sớm khi Sói nguyền đã gửi `CURSE`. Đã dùng lời nguyền thì không có hành động, bước chạy hết giờ.
-- **Vai đã chết (hoặc đang có người nhưng đã chết hết) vẫn được gọi** và bước chạy hết giờ, để người khác không đoán được ai còn sống. Bước của vai còn sống kết thúc sớm khi mọi người của vai đó đã chọn. Thợ săn và Kẻ phản bội không có hành động ban đêm nên bước của họ chỉ để giữ nhịp.
+- **Bước Sói nguyền**: **luôn được gọi** khi `roleCounts` có `CURSED_WOLF`, dù đã nguyền rồi, đã chết hay chưa. Người còn sống và chưa dùng lời nguyền gửi `CURSE` (`enabled` true/false) cho mục tiêu bầy vừa chốt; Đã dùng lời nguyền thì không có hành động, bước chạy hết giờ.
+- **Vai đã chết (hoặc đang có người nhưng đã chết hết) vẫn được gọi** và bước chạy hết giờ, để người khác không đoán được ai còn sống. **Mỗi bước luôn chạy hết thời gian của nó, kể cả khi mọi người của vai đó đã chọn xong** (Kam 08/12: kết thúc sớm sẽ lộ ai đã chọn / ai còn sống). Chỉ quản trò là người mới rút ngắn được bằng `ADVANCE_PHASE`. Thợ săn và Kẻ phản bội không có hành động ban đêm nên bước của họ chỉ để giữ nhịp.
+- Hành động vẫn đổi được tới hết giờ bước (trừ Phù thủy: quyết định đầu tiên là chốt, gửi lại → `ACTION_NOT_ALLOWED`); lựa chọn cuối có hiệu lực.
 - **Hết giờ mà không hành động = không chọn gì** (bỏ lượt): không cắn, không soi, không cứu/độc, không nguyền, không bảo vệ, không câm.
 - Thời lượng: Sói `nightSeconds`, Phù thủy 20 giây, Thợ săn và Kẻ phản bội 5 giây, các vai còn lại (Sói nguyền, Tiên tri, Bảo vệ, Pháp sư) 15 giây.
 - Chỉ người của vai đang được gọi mới gửi được `NIGHT_TARGET` (bước Sói/Tiên tri/Bảo vệ/Pháp sư), `CURSE` (bước Sói nguyền), `WITCH_ACTION` (bước Phù thủy); gửi sai lượt → `ACTION_NOT_ALLOWED`. `WOLF_CHAT` dùng được cả đêm.
@@ -143,7 +144,7 @@ Không chọn trước khi hết giờ = bỏ lượt.
 ### 3.2 Bỏ phiếu ban ngày
 - Chỉ người sống và không bị câm được bầu. Được bầu trắng (`targetId: null`). Người bị câm vẫn có thể bị bầu loại.
 - Người bị câm gửi `VOTE` → server từ chối với lỗi `PLAYER_SILENCED`. `VOTE_PROGRESS.aliveCount` là **toàn bộ người còn sống** (để không lộ ai bị câm); người bị câm không tính vào điều kiện kết thúc sớm, và không có trong `VOTE_RESULT.tally`. Không có ngưỡng đa số: chỉ so số phiếu giữa các phiếu đã bỏ (nhiều nhất bị loại, hoà → không ai).
-- Người nhiều phiếu nhất bị loại. **Hoà hoặc phiếu trắng nhiều nhất → không ai bị loại.**
+- Người nhiều phiếu nhất bị loại. **Hoà hoặc phiếu trắng nhiều nhất → không ai bị loại.** Lời dẫn `VOTE_NONE`: "Hoà phiếu, không ai bị treo cổ hôm nay." khi hai người trở lên đồng số phiếu cao nhất; các trường hợp còn lại (phiếu trắng nhiều nhất, không ai bầu) là "Không ai bị treo cổ hôm nay."
 - **Phiếu công khai ngay khi bầu** (Kam chốt 05/12): mỗi lần có người bỏ hoặc đổi phiếu, cả phòng (người chơi, người chết, khán giả) thấy ai đang bầu ai qua `VOTE_TARGETS`; FE hiện avatar người bầu trên ô người bị chọn. Đổi phiếu được tới hết giờ, phiếu cuối có hiệu lực. `VOTE_RESULT` vẫn chốt kết quả.
 
 ### 3.3 Điều kiện thắng (kiểm tra vào **cuối mỗi pha**)

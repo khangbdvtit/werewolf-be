@@ -160,7 +160,6 @@ final class GameEngine {
 		if (role.wolfSide) markWolfCounts(g, before);
 		out.user(actor, "ACTION_ACK", new ActionAck("NIGHT_TARGET", target));
 		if (role.wolfSide) out.users(g.aliveWolves(), "WOLF_TARGETS", wolfTargets(g));
-		if (stepComplete(g)) advance(g, out);
 	}
 
 	private void curse(GameState g, UUID actor, boolean enabled, Outbox out) {
@@ -172,7 +171,6 @@ final class GameEngine {
 		g.setCurseIntent(enabled);
 		g.setCurseDecided(true);
 		out.user(actor, "ACTION_ACK", new ActionAck("CURSE", null));
-		if (stepComplete(g)) advance(g, out);
 	}
 
 	private void witch(GameState g, UUID actor, boolean heal, UUID poison, Outbox out) {
@@ -191,7 +189,6 @@ final class GameEngine {
 		g.setWitchPoison(poison);
 		g.setWitchActed(true);
 		out.user(actor, "ACTION_ACK", new ActionAck("WITCH_ACTION", poison));
-		advance(g, out);
 	}
 
 	private void hunterShot(GameState g, UUID actor, UUID target, Outbox out) {
@@ -439,13 +436,6 @@ final class GameEngine {
 		if (stepOf(role) != g.getNightStep()) throw bad("ACTION_NOT_ALLOWED", "Not your turn tonight");
 	}
 
-	/** Bước kết thúc sớm khi có người của vai đó còn sống và tất cả đã chọn; không ai còn sống thì chờ hết giờ. */
-	private boolean stepComplete(GameState g) {
-		if (g.getNightStep() == Role.CURSED_WOLF) return g.isCurseDecided() && g.aliveWith(Role.CURSED_WOLF).isPresent();
-		var actors = g.alive().stream().filter(p -> stepOf(p.getRole()) == g.getNightStep()).toList();
-		return !actors.isEmpty() && actors.stream().allMatch(p -> g.getNightActed().contains(p.getId()));
-	}
-
 	private static String callName(Role step) {
 		return switch (step) {
 			case SEER -> "Tiên tri";
@@ -577,6 +567,8 @@ final class GameEngine {
 		});
 		int blank = g.getVoted().size() - g.getVotes().size();
 		var eliminatedId = topUnique(counts, blank);
+		int top = counts.values().stream().max(Integer::compare).orElse(0);
+		boolean tied = top > 0 && counts.values().stream().filter(v -> v == top).count() > 1;
 		var tally = counts.entrySet().stream().sorted(Map.Entry.<UUID, Integer>comparingByValue().reversed())
 				.map(e -> new TallyRow(e.getKey(), e.getValue(), voters.get(e.getKey()))).toList();
 		DeathView eliminated = null;
@@ -588,7 +580,7 @@ final class GameEngine {
 		enter(g, Phase.VOTE_RESULT, VOTE_RESULT_SECONDS, out);
 		out.pub("VOTE_RESULT", new VoteResult(g.getDay(), tally, blank, eliminated));
 		out.narrate(eliminated == null ? "VOTE_NONE" : "VOTE_ELIMINATED",
-				eliminated == null ? "Không ai bị treo cổ hôm nay." : g.player(eliminatedId).orElseThrow().getDisplayName() + " bị dân làng treo cổ.",
+				eliminated == null ? (tied ? "Hoà phiếu, không ai bị treo cổ hôm nay." : "Không ai bị treo cổ hôm nay.") : g.player(eliminatedId).orElseThrow().getDisplayName() + " bị dân làng treo cổ.",
 				eliminated == null ? Map.of() : Map.of("playerId", eliminatedId));
 	}
 
